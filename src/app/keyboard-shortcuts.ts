@@ -1,6 +1,13 @@
 // Keyboard shortcut definitions, display helpers, and event matchers.
 
-type KeyboardShortcutId = 'search' | 'createLink' | 'openLink' | 'editLink' | 'deleteLink' | 'keyboardShortcuts'
+type KeyboardShortcutId =
+  | 'search'
+  | 'createLink'
+  | 'openLink'
+  | 'editLink'
+  | 'deleteLink'
+  | 'undoLinkDeletion'
+  | 'keyboardShortcuts'
 
 type NavigatorWithUserAgentData = Navigator & {
   userAgentData?: {
@@ -77,6 +84,14 @@ const KEYBOARD_SHORTCUT_DEFINITIONS: KeyboardShortcutDefinition[] = [
     },
   },
   {
+    id: 'undoLinkDeletion',
+    key: 'z',
+    keys: {
+      apple: 'Cmd + Z',
+      default: 'Ctrl + Z',
+    },
+  },
+  {
     id: 'keyboardShortcuts',
     key: '/',
     keys: {
@@ -112,6 +127,17 @@ export function matchesKeyboardShortcut(event: KeyboardShortcutEvent, shortcutId
     event.shiftKey === Boolean(shortcut.shiftKey) &&
     normalizeKeyboardKey(event.key) === normalizeKeyboardKey(shortcut.key)
   )
+}
+
+export function isEditableShortcutTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || Boolean(target.closest('input, textarea, select, [contenteditable="true"]')))
+  )
+}
+
+export function isModalOpen(): boolean {
+  return Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"]'))
 }
 
 function getKeyboardShortcut(shortcutId: KeyboardShortcutId): KeyboardShortcut {

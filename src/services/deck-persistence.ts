@@ -4,7 +4,7 @@ import type { DeckBackupPayload } from '@/domain/deck/deck-backup'
 import { persistCategoryDeleteChanges, saveCategories, saveCategory } from '@/repositories/category'
 import { loadDeck, replaceDeck } from '@/repositories/deck'
 import { deleteIconFile, getIconFile, saveIconFileRecord } from '@/repositories/icon'
-import { deleteLink, saveLink, saveLinks } from '@/repositories/link'
+import { deleteLink, restoreLink, saveLink, saveLinks } from '@/repositories/link'
 import type { AppLanguage } from '@/domain/settings/language'
 import { DEFAULT_LANGUAGE } from '@/domain/settings/language'
 import { createDeckBackupPayload } from '@/services/deck-backup'
@@ -19,6 +19,7 @@ export const deckPersistenceService = {
   loadDeck: loadDeckWithLanguage,
   replaceDeck,
   persistCategoryDeleteChanges,
+  restoreLink,
   saveCategories,
   saveCategory,
   saveIconFileRecord,

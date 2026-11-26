@@ -37,10 +37,11 @@
       "open": "Open {{name}}",
       "edit": "Edit",
       "copyLink": "Copy link",
-      "delete": "Delete",
-      "deleteTitle": "Delete link",
-      "deleteDescription": "Delete \"{{name}}\"? This removes the link from your deck.",
-      "deleting": "Deleting..."
+      "delete": "Delete"
+    },
+    "toasts": {
+      "linkDeleted": "Deleted \"{{name}}\"",
+      "undoDelete": "Undo"
     },
     "addCard": {
       "title": "Add link",
@@ -190,6 +191,7 @@
     "editLink": "Edit selected link",
     "createLink": "New link",
     "deleteLink": "Delete selected link",
+    "undoLinkDeletion": "Undo link deletion",
     "keyboardShortcuts": "Show shortcuts"
   }
 }

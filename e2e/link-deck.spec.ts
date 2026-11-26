@@ -45,6 +45,7 @@ test('opens settings from the toolbar and switches to the shortcuts tab', async 
 
   await expect(page.getByText('New link')).toBeVisible()
   await expect(page.getByText('Edit selected link')).toBeVisible()
+  await expect(page.getByText('Undo link deletion')).toBeVisible()
   await expect(page.getByText('Ctrl + Shift + E')).toBeVisible()
   await expect(page.getByText('Ctrl + Shift + O')).toBeVisible()
 })
@@ -65,6 +66,88 @@ test('creates a link from the toolbar and finds it with search', async ({ page }
 
   await expect(page.getByRole('link', { name: 'Open E2E Link' })).toBeVisible()
   await expect(page.getByText('Created by Playwright')).toBeVisible()
+})
+
+test('deletes a link directly and restores its uploaded icon when undone', async ({ page }) => {
+  await page.goto('/')
+
+  await page.getByRole('button', { name: 'Add link' }).click()
+  const editor = page.getByRole('dialog', { name: 'Add link' })
+  await editor.getByLabel('Link URL').fill('https://example.com/undo')
+  await editor.getByLabel('Title').fill('Undo example')
+  await editor.getByLabel('Notes').fill('Restore this note')
+  await editor.getByRole('radio', { name: 'Local file' }).press('Space')
+  await editor.locator('input[type="file"]').setInputFiles({
+    name: 'solid.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
+    ),
+  })
+  await editor.getByRole('button', { name: 'Save link' }).click()
+
+  const link = page.getByRole('link', { name: 'Open Undo example' })
+  const uploadedIcon = link.locator('img[src^="blob:"]')
+  await expect(uploadedIcon).toBeVisible()
+  await link.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+
+  await expect(link).toBeHidden()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  const deletionToast = page.getByRole('listitem').filter({ hasText: 'Deleted "Undo example"' })
+  await expect(deletionToast).toHaveAttribute('data-y-position', 'bottom')
+  await expect(deletionToast).toHaveAttribute('data-x-position', 'center')
+  await expect(deletionToast.getByRole('button', { name: 'Close toast' })).toHaveCount(0)
+  await deletionToast.getByRole('button', { name: 'Undo', exact: true }).click()
+
+  await expect(link.getByText('Restore this note')).toBeVisible()
+  await expect(uploadedIcon).toBeVisible()
+  await page.reload()
+  await expect(link).toHaveAttribute('href', 'https://example.com/undo')
+  await expect(uploadedIcon).toBeVisible()
+
+  await link.press('Control+Shift+Backspace')
+  await expect(page.getByText('Deleted "Undo example"')).toBeVisible()
+  await page.reload()
+  await expect(link).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+})
+
+test('undoes link deletions in reverse order and focuses the restored cards', async ({ page }) => {
+  await page.goto('/')
+
+  const github = page.getByRole('link', { name: 'Open GitHub' })
+  const notion = page.getByRole('link', { name: 'Open Notion' })
+  const notionToast = page.getByRole('listitem').filter({ hasText: 'Deleted "Notion"' })
+
+  await github.press('Control+Shift+Backspace')
+  await expect(page.getByText('Deleted "GitHub"')).toBeVisible()
+  await notion.press('Control+Shift+Backspace')
+  await expect(notionToast).toBeVisible()
+
+  const search = page.getByRole('searchbox', { name: 'Search links' })
+  await search.press('x')
+  await expect(search).toHaveValue('x')
+  await search.press('ControlOrMeta+z')
+  await expect(search).toHaveValue('')
+  await expect(notion).toBeHidden()
+
+  await page.getByRole('button', { name: 'Add link' }).click()
+  const editor = page.getByRole('dialog', { name: 'Add link' })
+  const cancel = editor.getByRole('button', { name: 'Cancel' })
+  await cancel.press('Control+z')
+  await cancel.click()
+  await expect(editor).toBeHidden()
+  await expect(search).toBeFocused()
+  await expect(notion).toBeHidden()
+
+  await page.getByRole('link', { name: 'Open Google' }).press('Control+z')
+  await expect(notion).toBeFocused()
+  await expect(notionToast).toHaveCount(0)
+  await expect(github).toBeHidden()
+
+  await page.keyboard.press('Meta+z')
+  await expect(github).toBeFocused()
 })
 
 test('tabs from the link URL to the title while matching a built-in icon', async ({ page }) => {

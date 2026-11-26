@@ -17,14 +17,14 @@ export function focusFirstLinkCard(): boolean {
 }
 
 /** Focuses a visible link card by its persisted link id. */
-export function focusLinkCardById(linkId: string): boolean {
+export function focusLinkCardById(linkId: string, options: FocusOptions = { preventScroll: true }): boolean {
   const card = getLinkCardById(linkId)
 
   if (!card) {
     return false
   }
 
-  card.focus({ preventScroll: true })
+  card.focus(options)
   return true
 }
 

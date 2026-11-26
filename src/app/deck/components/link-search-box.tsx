@@ -7,7 +7,7 @@ import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { focusFirstLinkCard } from '@/app/deck/components/link-card'
-import { getKeyboardShortcutAriaKeys, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
+import { getKeyboardShortcutAriaKeys, isModalOpen, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
 import { preloadPinyinSearchModule } from '@/domain/deck/pinyin-search-loader'
 import { cn } from '@/lib/utils'
@@ -94,9 +94,4 @@ export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: L
       </div>
     </div>
   )
-}
-
-/** Checks whether global search focus should wait for the active modal interaction to finish. */
-function isModalOpen(): boolean {
-  return Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"]'))
 }

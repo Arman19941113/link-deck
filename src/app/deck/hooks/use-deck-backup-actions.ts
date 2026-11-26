@@ -12,13 +12,19 @@ import { parseDeckBackupPayload } from '@/services/deck-backup'
 import { deckPersistenceService } from '@/services/deck-persistence'
 
 type UseDeckBackupActionsParams = OptimisticDeckCommitter & {
+  onReplaceDeck: () => void
   setError: (error: string | null) => void
 }
 
 /** Creates backup and destructive replacement actions for deck data. */
-export function useDeckBackupActions({ commitOptimisticDeckDataPatch, setError }: UseDeckBackupActionsParams) {
+export function useDeckBackupActions({
+  commitOptimisticDeckDataPatch,
+  onReplaceDeck,
+  setError,
+}: UseDeckBackupActionsParams) {
   const replaceDeckOptimistically = useCallback(
     (deck: PersistedAppState): void => {
+      onReplaceDeck()
       commitOptimisticDeckDataPatch(
         {
           categories: deck.categories,
@@ -29,7 +35,7 @@ export function useDeckBackupActions({ commitOptimisticDeckDataPatch, setError }
         },
       )
     },
-    [commitOptimisticDeckDataPatch],
+    [commitOptimisticDeckDataPatch, onReplaceDeck],
   )
 
   const exportDeck = useCallback(async (): Promise<DeckBackupPayload> => {

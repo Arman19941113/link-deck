@@ -1,12 +1,11 @@
 // Verifies the main deck page container behavior through rendered user interactions.
 
 import userEvent from '@testing-library/user-event'
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { DragOverEvent } from '@dnd-kit/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import i18n from '@/i18n'
-import { DeleteLinkDialog } from './components/delete-link-dialog'
 import { DeckContainer } from './deck-container'
 import { useLinkDragPreview } from './hooks/use-link-drag-preview'
 import { getDisplaySizeConfig } from '@/app/display-size-config'
@@ -143,22 +142,30 @@ describe('DeckContainer', () => {
     expect(actions.onEditLink).toHaveBeenCalledWith(links[0])
   })
 
-  it('resets the busy state when a deletion dialog is closed and reopened', async () => {
+  it('deletes immediately from the card context menu', async () => {
     const user = userEvent.setup()
-    const props = {
-      link: createLinks()[0],
-      displaySizeConfig: getDisplaySizeConfig('normal'),
-      onOpenChange: vi.fn(),
-      onConfirmDelete: vi.fn(() => new Promise<void>(() => {})),
-    }
-    const { rerender } = render(<DeleteLinkDialog {...props} open />)
+    const { actions, links } = renderDeck()
 
-    await user.click(screen.getByRole('button', { name: '删除' }))
-    expect(screen.getByRole('button', { name: '删除中...' })).toBeDisabled()
+    fireEvent.contextMenu(screen.getByRole('link', { name: '打开 GitHub' }))
+    await user.click(await screen.findByRole('menuitem', { name: '删除' }))
 
-    rerender(<DeleteLinkDialog {...props} open={false} />)
-    rerender(<DeleteLinkDialog {...props} open />)
-    expect(screen.getByRole('button', { name: '删除' })).toBeEnabled()
+    expect(actions.onDeleteLink).toHaveBeenCalledExactlyOnceWith(links[0])
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('link', { name: '打开 Notion' })).toHaveFocus())
+  })
+
+  it('deletes immediately with the keyboard shortcut and ignores key repeat', async () => {
+    const user = userEvent.setup()
+    const { actions, links } = renderDeck()
+    const githubLink = screen.getByRole('link', { name: '打开 GitHub' })
+
+    githubLink.focus()
+    await user.keyboard('{Control>}{Shift>}{Backspace}{/Shift}{/Control}')
+    fireEvent.keyDown(githubLink, { key: 'Backspace', ctrlKey: true, shiftKey: true, repeat: true })
+
+    expect(actions.onDeleteLink).toHaveBeenCalledExactlyOnceWith(links[0])
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('link', { name: '打开 Notion' })).toHaveFocus())
   })
 
   it('renders the empty deck state after initialization when there are no sections', () => {

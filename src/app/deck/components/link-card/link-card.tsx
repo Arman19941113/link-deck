@@ -1,7 +1,7 @@
 // SavedLink card showing a saved link summary with right-click menu actions.
 
 import type { HTMLAttributes, KeyboardEvent, MouseEvent, PointerEvent, Ref } from 'react'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Edit3, Trash2 } from 'lucide-react'
 
@@ -12,7 +12,6 @@ import {
   focusVerticalLinkCard,
   LINK_CARD_ID_ATTRIBUTE,
 } from './link-card-keyboard'
-import { DeleteLinkDialog } from '@/app/deck/components/delete-link-dialog'
 import { getKeyboardShortcutAriaKeys, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
 import {
   ContextMenu,
@@ -51,7 +50,6 @@ export function LinkCard({
   isDragging = false,
 }: LinkCardProps) {
   const { t } = useTranslation()
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const linkActionRef = useRef<HTMLAnchorElement>(null)
   const cardConfig = displaySizeConfig.card
   const { ref: cardDragRef, onKeyDown: keyboardDragListener, ...cardDragAttributes } = cardDragProps ?? {}
@@ -93,7 +91,9 @@ export function LinkCard({
     if (isDeleteLinkShortcut(event)) {
       event.preventDefault()
       event.stopPropagation()
-      setDeleteDialogOpen(true)
+      if (!event.repeat) {
+        handleDelete()
+      }
     }
   }
 
@@ -150,10 +150,10 @@ export function LinkCard({
     onHomeFocusCapture?.()
   }
 
-  async function handleConfirmDelete(targetLink: SavedLink): Promise<void> {
+  function handleDelete(): void {
     const focusAfterDelete = linkActionRef.current ? createPostDeleteLinkCardFocus(linkActionRef.current) : null
 
-    await onDeleteLink(targetLink)
+    onDeleteLink(link)
     focusAfterDelete?.()
   }
 
@@ -217,25 +217,12 @@ export function LinkCard({
             <Copy aria-hidden="true" />
             {t('deck.linkCard.copyLink')}
           </ContextMenuItem>
-          <ContextMenuItem
-            variant="destructive"
-            onSelect={() => {
-              setDeleteDialogOpen(true)
-            }}
-          >
+          <ContextMenuItem variant="destructive" onSelect={handleDelete}>
             <Trash2 aria-hidden="true" />
             {t('deck.linkCard.delete')}
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>
-
-      <DeleteLinkDialog
-        open={deleteDialogOpen}
-        link={link}
-        displaySizeConfig={displaySizeConfig}
-        onOpenChange={setDeleteDialogOpen}
-        onConfirmDelete={handleConfirmDelete}
-      />
     </ContextMenu>
   )
 }

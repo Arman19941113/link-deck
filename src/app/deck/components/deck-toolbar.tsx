@@ -6,7 +6,7 @@ import { Plus, Settings2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
-import { matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
+import { isEditableShortcutTarget, isModalOpen, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
 import type { SettingsTab } from '@/app/settings/types'
 import { DESIGN_STYLE_ASSETS, type DesignStylePreference } from '@/domain/settings/design-style'
 import { cn } from '@/lib/utils'
@@ -112,15 +112,6 @@ function shouldIgnoreCreateLinkShortcut(target: EventTarget | null): boolean {
   return isEditableShortcutTarget(target) && !isSearchInputTarget(target)
 }
 
-function isEditableShortcutTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
-}
-
 function isSearchInputTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && target.id === 'link-search'
-}
-
-/** Checks whether top-bar shortcuts should wait for the active modal interaction to finish. */
-function isModalOpen(): boolean {
-  return Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="alert-dialog-content"]'))
 }

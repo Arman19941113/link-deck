@@ -13,6 +13,7 @@ type UseDeckMutationCommitterParams = {
 }
 
 type OptimisticCommitOptions = {
+  getRollbackPatch?: () => DeckDataPatch
   onRollback?: (rollbackPatch: DeckDataPatch) => void
 }
 
@@ -50,7 +51,7 @@ export function useDeckMutationCommitter({
       void enqueuePersistence(persist).catch(persistenceError => {
         options?.onRollback?.(rollbackPatch)
 
-        applyDeckPatch(rollbackPatch, { clearError: false })
+        applyDeckPatch(options?.getRollbackPatch?.() ?? rollbackPatch, { clearError: false })
         setError(getDeckActionErrorMessage(persistenceError))
       })
     },

@@ -37,10 +37,11 @@
       "open": "打开 {{name}}",
       "edit": "编辑",
       "copyLink": "复制链接",
-      "delete": "删除",
-      "deleteTitle": "删除链接",
-      "deleteDescription": "删除“{{name}}”？这会从你的链接面板中移除该链接。",
-      "deleting": "删除中..."
+      "delete": "删除"
+    },
+    "toasts": {
+      "linkDeleted": "已删除“{{name}}”",
+      "undoDelete": "撤销"
     },
     "addCard": {
       "title": "添加链接",
@@ -190,6 +191,7 @@
     "editLink": "编辑选中链接",
     "createLink": "新建链接",
     "deleteLink": "删除选中链接",
+    "undoLinkDeletion": "撤销删除链接",
     "keyboardShortcuts": "显示快捷键"
   }
 }

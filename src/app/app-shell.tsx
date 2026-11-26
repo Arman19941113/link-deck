@@ -5,11 +5,13 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { LinkEditor } from '@/app/deck/components/link-editor'
+import { focusLinkCardById } from '@/app/deck/components/link-card'
 import { DeckContainer } from '@/app/deck/deck-container'
 import { useDeckShellViewModel } from '@/app/deck/hooks/use-deck-shell-view-model'
 import { useHomeFocusRestore } from '@/app/hooks/use-home-focus-restore'
 import { useLanguagePreference } from '@/app/hooks/use-language-preference'
 import { useThemeColorPreference } from '@/app/hooks/use-theme-color-preference'
+import { isEditableShortcutTarget, isModalOpen, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
 import { preloadPinyinSearchModule } from '@/domain/deck/pinyin-search-loader'
 import type { SavedLink } from '@/domain/deck/types'
 import { SettingsDialog } from '@/app/settings/settings-dialog'
@@ -45,6 +47,7 @@ export function AppShell() {
     reorderCategoryList,
     upsertLink,
     deleteLink,
+    undoLatestLinkDeletion,
     moveLinkToCategory,
     openLinkInNewWindow,
     loadStoredIconFile,
@@ -60,6 +63,48 @@ export function AppShell() {
     requestNewLinkFocus,
     restoreHomeFocusAfterDialogClose,
   } = useHomeFocusRestore()
+
+  useEffect(() => {
+    let focusFrame: number | undefined
+
+    function handleUndoShortcut(event: KeyboardEvent): void {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        !matchesKeyboardShortcut(event, 'undoLinkDeletion') ||
+        isEditableShortcutTarget(event.target) ||
+        isModalOpen()
+      ) {
+        return
+      }
+
+      const restoredLinkId = undoLatestLinkDeletion()
+      if (restoredLinkId === undefined) {
+        return
+      }
+
+      event.preventDefault()
+
+      if (focusFrame !== undefined) {
+        cancelAnimationFrame(focusFrame)
+      }
+
+      focusFrame = requestAnimationFrame(() => {
+        focusFrame = undefined
+        if (!isModalOpen()) {
+          focusLinkCardById(restoredLinkId, { preventScroll: false })
+        }
+      })
+    }
+
+    window.addEventListener('keydown', handleUndoShortcut)
+    return () => {
+      window.removeEventListener('keydown', handleUndoShortcut)
+      if (focusFrame !== undefined) {
+        cancelAnimationFrame(focusFrame)
+      }
+    }
+  }, [undoLatestLinkDeletion])
 
   useEffect(() => {
     const idleWindow = window as Window & {

@@ -1,5 +1,7 @@
 // Composes deck action groups into the public view-model action API.
 
+import { useCallback } from 'react'
+
 import { useCategoryActions } from './use-category-actions'
 import type { DeckActionDeps } from './deck-action-deps'
 import { useDeckBackupActions } from './use-deck-backup-actions'
@@ -30,7 +32,8 @@ export type DeckActions = {
   setDisplaySize: (displaySize: DisplaySize) => void
   setSortMode: (sortMode: SortMode) => void
   upsertLink: (input: UpsertLinkInput) => Promise<SavedLink>
-  deleteLink: (link: SavedLink) => Promise<void>
+  deleteLink: (link: SavedLink) => void
+  undoLatestLinkDeletion: () => string | undefined
   openLinkInNewWindow: (link: SavedLink) => void
   addCategory: (name: string) => Promise<Category>
   renameCategory: (categoryId: string, name: string) => Promise<void>
@@ -52,7 +55,7 @@ export function useDeckActions({
   applyDeckDataPatch,
   getCurrentDeckDataSnapshot,
 }: UseDeckActionsParams): DeckActions {
-  const enqueuePersistence = usePersistenceQueue()
+  const { enqueuePersistence, waitForPersistence } = usePersistenceQueue()
   const mutationCommitter = useDeckMutationCommitter({
     applyDeckDataPatch,
     enqueuePersistence,
@@ -66,25 +69,38 @@ export function useDeckActions({
     ...mutationCommitter,
   }
   const settingsActions = useDeckSettingsActions(mutationCommitter)
-  const backupActions = useDeckBackupActions({ ...mutationCommitter, setError })
   const linkActions = useLinkActions(actionDeps)
+  const backupActions = useDeckBackupActions({
+    ...mutationCommitter,
+    onReplaceDeck: linkActions.dismissLinkDeletionToasts,
+    setError,
+  })
   const categoryActions = useCategoryActions({
     ...actionDeps,
     cleanupIconIfUnused: linkActions.cleanupIconIfUnused,
   })
+  const loadStoredIconFile = useCallback(
+    async (id: string) => {
+      // An optimistically restored card can render before its icon has been written back.
+      await waitForPersistence()
+      return deckPersistenceService.getIconFile(id)
+    },
+    [waitForPersistence],
+  )
 
   return {
     setDisplaySize: settingsActions.setDisplaySize,
     setSortMode: settingsActions.setSortMode,
     upsertLink: linkActions.upsertLink,
     deleteLink: linkActions.deleteLink,
+    undoLatestLinkDeletion: linkActions.undoLatestLinkDeletion,
     openLinkInNewWindow: linkActions.openLinkInNewWindow,
     addCategory: categoryActions.addCategory,
     renameCategory: categoryActions.renameCategory,
     deleteCategory: categoryActions.deleteCategory,
     moveLinkToCategory: linkActions.moveLinkToCategory,
     reorderCategoryList: categoryActions.reorderCategoryList,
-    loadStoredIconFile: deckPersistenceService.getIconFile,
+    loadStoredIconFile,
     exportDeck: backupActions.exportDeck,
     importDeck: backupActions.importDeck,
     resetDeckToDefaults: backupActions.resetDeckToDefaults,
