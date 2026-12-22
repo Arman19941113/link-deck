@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import type { StoredIconFile, SavedLink } from '@/domain/deck/types'
-import { getAutoFaviconUrl } from '@/domain/deck/link-url'
+import { loadAutoFavicon } from '@/services/auto-favicon'
 import { BuiltinIconPreview } from '@/components/builtin-icon/builtin-icon-preview'
 import { getBuiltinIconMetadata, resolveBuiltinIconRenderModel } from '@/components/builtin-icon/builtin-icon-registry'
 import { cn } from '@/lib/utils'
@@ -15,7 +15,6 @@ type LinkIconProps = {
   wrapperClassName?: string
 }
 
-const AUTO_ICON_TIMEOUT_MS = 3000
 const ICON_TILE_CLASS = 'app-icon-tile flex shrink-0 items-center justify-center border'
 const ICON_FALLBACK_CLASS = 'app-icon-fallback font-medium'
 
@@ -23,18 +22,8 @@ const ICON_FALLBACK_CLASS = 'app-icon-fallback font-medium'
 export function LinkCardIcon({ link, loadStoredIconFile, imageClassName, wrapperClassName }: LinkIconProps) {
   const [fileIconObjectUrl, setFileIconObjectUrl] = useState<{ fileId: string; url: string } | null>(null)
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
-  const [loadedImageUrl, setLoadedImageUrl] = useState<string | null>(null)
+  const [autoIcon, setAutoIcon] = useState<{ page: string; url: string | null } | null>(null)
   const icon = link.icon
-  const resolvedImageUrl =
-    icon.type === 'file'
-      ? fileIconObjectUrl?.fileId === icon.fileId
-        ? fileIconObjectUrl.url
-        : null
-      : icon.type === 'url'
-        ? icon.url
-        : icon.type === 'builtin'
-          ? null
-          : getAutoFaviconUrl(link.url)
 
   useEffect(() => {
     let canceled = false
@@ -65,34 +54,17 @@ export function LinkCardIcon({ link, loadStoredIconFile, imageClassName, wrapper
   }, [loadStoredIconFile, icon])
 
   useEffect(() => {
-    if (icon.type !== 'auto' || !resolvedImageUrl || loadedImageUrl === resolvedImageUrl) {
-      return undefined
-    }
+    if (icon.type !== 'auto') return
 
-    const image = new Image()
-    const timeoutId = window.setTimeout(() => {
-      setFailedImageUrl(resolvedImageUrl)
-    }, AUTO_ICON_TIMEOUT_MS)
-
-    image.onload = () => {
-      window.clearTimeout(timeoutId)
-      setLoadedImageUrl(resolvedImageUrl)
-      setFailedImageUrl(currentFailedImageUrl =>
-        currentFailedImageUrl === resolvedImageUrl ? null : currentFailedImageUrl,
-      )
+    const controller = new AbortController()
+    function showIcon(url: string | null) {
+      if (controller.signal.aborted) return
+      setAutoIcon({ page: link.url, url })
+      setFailedImageUrl(current => (current === url ? null : current))
     }
-    image.onerror = () => {
-      window.clearTimeout(timeoutId)
-      setFailedImageUrl(resolvedImageUrl)
-    }
-    image.src = resolvedImageUrl
-
-    return () => {
-      window.clearTimeout(timeoutId)
-      image.onload = null
-      image.onerror = null
-    }
-  }, [icon.type, resolvedImageUrl, loadedImageUrl])
+    void loadAutoFavicon(link.url, controller.signal, showIcon).then(showIcon)
+    return () => controller.abort()
+  }, [icon.type, link.url])
 
   if (icon.type === 'builtin') {
     const iconMetadata = getBuiltinIconMetadata(icon)
@@ -119,11 +91,18 @@ export function LinkCardIcon({ link, loadStoredIconFile, imageClassName, wrapper
     )
   }
 
-  const imageFailed = resolvedImageUrl ? failedImageUrl === resolvedImageUrl : false
-  const shouldUseLoadedAutoImage =
-    icon.type === 'auto' && resolvedImageUrl ? loadedImageUrl === resolvedImageUrl && !imageFailed : true
+  const resolvedImageUrl =
+    icon.type === 'url'
+      ? icon.url
+      : icon.type === 'file'
+        ? fileIconObjectUrl?.fileId === icon.fileId
+          ? fileIconObjectUrl.url
+          : null
+        : autoIcon?.page === link.url
+          ? autoIcon.url
+          : null
 
-  if (!resolvedImageUrl || imageFailed || !shouldUseLoadedAutoImage) {
+  if (!resolvedImageUrl || failedImageUrl === resolvedImageUrl) {
     return (
       <span
         className={cn(ICON_TILE_CLASS, ICON_FALLBACK_CLASS, wrapperClassName ?? 'size-11 rounded-md text-sm')}
@@ -141,7 +120,7 @@ export function LinkCardIcon({ link, loadStoredIconFile, imageClassName, wrapper
         alt=""
         className={cn('object-contain', imageClassName ?? 'size-7 rounded-sm')}
         loading="lazy"
-        onLoad={() => setLoadedImageUrl(resolvedImageUrl)}
+        referrerPolicy={icon.type === 'auto' ? 'no-referrer' : undefined}
         onError={() => setFailedImageUrl(resolvedImageUrl)}
       />
     </span>

@@ -1,4 +1,4 @@
-// Provides deck link URL normalization, origin extraction, and favicon URL helpers.
+// Provides deck link URL normalization and domain keyword helpers.
 
 import { parse as parseDomain } from 'tldts'
 
@@ -16,17 +16,6 @@ export function normalizeLinkUrl(value: string): string | null {
   }
 
   return hasPathSearchOrHash(value.trim()) ? url.toString() : url.origin
-}
-
-/** Builds the automatic link favicon URL locally so navigation data is not sent to third-party services. */
-export function getAutoFaviconUrl(value: string): string | null {
-  const origin = getUrlOrigin(value)
-
-  if (!origin) {
-    return null
-  }
-
-  return `${origin}/favicon.ico`
 }
 
 /** Extracts subdomain and registrable domain labels used to match built-in brand icons. */
@@ -54,13 +43,8 @@ function hasPathSearchOrHash(value: string): boolean {
   return /[/?#]/.test(withoutScheme)
 }
 
-/** Extracts the URL origin for domain-based display grouping. */
-function getUrlOrigin(value: string): string | null {
-  return parseHttpUrl(value)?.origin ?? null
-}
-
 /** Parses and restricts URLs to reachable http/https addresses. */
-function parseHttpUrl(value: string): URL | null {
+export function parseHttpUrl(value: string): URL | null {
   const trimmed = value.trim()
 
   if (!trimmed) {
