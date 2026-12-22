@@ -15,20 +15,15 @@ type NavigatorWithUserAgentData = Navigator & {
   }
 }
 
-type KeyboardShortcutKeys = {
-  apple: string
-  default: string
-}
-
 type KeyboardShortcut = {
   id: KeyboardShortcutId
   key: string
   shiftKey?: boolean
-  keys: KeyboardShortcutKeys
+  keys: { apple: string; default: string }
   ariaKeys: string
 }
 
-type KeyboardShortcutDefinition = Omit<KeyboardShortcut, 'ariaKeys'>
+type KeyboardShortcutDefinition = Omit<KeyboardShortcut, 'keys' | 'ariaKeys'>
 
 type KeyboardShortcutEvent = {
   altKey: boolean
@@ -40,71 +35,27 @@ type KeyboardShortcutEvent = {
 }
 
 const KEYBOARD_SHORTCUT_DEFINITIONS: KeyboardShortcutDefinition[] = [
-  {
-    id: 'search',
-    key: 'k',
-    keys: {
-      apple: 'Cmd + K',
-      default: 'Ctrl + K',
-    },
-  },
-  {
-    id: 'openLink',
-    key: 'Enter',
-    keys: {
-      apple: 'Cmd + Enter',
-      default: 'Ctrl + Enter',
-    },
-  },
-  {
-    id: 'editLink',
-    key: 'e',
-    shiftKey: true,
-    keys: {
-      apple: 'Cmd + Shift + E',
-      default: 'Ctrl + Shift + E',
-    },
-  },
-  {
-    id: 'createLink',
-    key: 'o',
-    shiftKey: true,
-    keys: {
-      apple: 'Cmd + Shift + O',
-      default: 'Ctrl + Shift + O',
-    },
-  },
-  {
-    id: 'deleteLink',
-    key: 'Backspace',
-    shiftKey: true,
-    keys: {
-      apple: 'Cmd + Shift + Backspace',
-      default: 'Ctrl + Shift + Backspace',
-    },
-  },
-  {
-    id: 'undoLinkDeletion',
-    key: 'z',
-    keys: {
-      apple: 'Cmd + Z',
-      default: 'Ctrl + Z',
-    },
-  },
-  {
-    id: 'keyboardShortcuts',
-    key: '/',
-    keys: {
-      apple: 'Cmd + /',
-      default: 'Ctrl + /',
-    },
-  },
+  { id: 'search', key: 'k' },
+  { id: 'openLink', key: 'Enter' },
+  { id: 'editLink', key: 'e', shiftKey: true },
+  { id: 'createLink', key: 'o', shiftKey: true },
+  { id: 'deleteLink', key: 'Backspace', shiftKey: true },
+  { id: 'undoLinkDeletion', key: 'z' },
+  { id: 'keyboardShortcuts', key: '/' },
 ]
 
-export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = KEYBOARD_SHORTCUT_DEFINITIONS.map(shortcut => ({
-  ...shortcut,
-  ariaKeys: createKeyboardShortcutAriaKeys(shortcut),
-}))
+export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = KEYBOARD_SHORTCUT_DEFINITIONS.map(shortcut => {
+  const key = formatKeyboardKey(shortcut.key)
+  const keys = shortcut.shiftKey ? ['Shift', key] : [key]
+  const display = keys.join(' + ')
+  const aria = keys.join('+')
+
+  return {
+    ...shortcut,
+    keys: { apple: `Cmd + ${display}`, default: `Ctrl + ${display}` },
+    ariaKeys: `Meta+${aria} Control+${aria}`,
+  }
+})
 
 /** Returns platform-specific shortcut text for display. */
 export function getKeyboardShortcutKeys(shortcut: KeyboardShortcut, currentNavigator = getCurrentNavigator()): string {
@@ -150,14 +101,7 @@ function getKeyboardShortcut(shortcutId: KeyboardShortcutId): KeyboardShortcut {
   return shortcut
 }
 
-function createKeyboardShortcutAriaKeys(shortcut: KeyboardShortcutDefinition): string {
-  const key = formatAriaKeyboardKey(shortcut.key)
-  const shortcutKeys = shortcut.shiftKey ? `Shift+${key}` : key
-
-  return `Meta+${shortcutKeys} Control+${shortcutKeys}`
-}
-
-function formatAriaKeyboardKey(key: string): string {
+function formatKeyboardKey(key: string): string {
   return key.length === 1 && /[a-z]/i.test(key) ? key.toUpperCase() : key
 }
 

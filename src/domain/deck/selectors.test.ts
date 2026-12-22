@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vite-plus/test'
 
+import { selectPinyinVisibleCategorySections } from './pinyin-search'
 import { selectRenderableSections, selectSearchMatchedSections, sortLinks } from './selectors'
 import type { Category, SavedLink, VisibleCategorySection } from './types'
 
@@ -66,6 +67,30 @@ describe('deck selectors', () => {
     expect(sectionSummary(selectSearchMatchedSections(categories, links, 'Tools', 'manual'))).toEqual([
       ['tools', ['notion', 'github']],
     ])
+  })
+
+  it('keeps category matches, ordering and field searches consistent when pinyin loads', () => {
+    const categories = [category('empty', 'Empty', 1), category('docs', '参考', 3), category('tools', '工具', 2)]
+    const links = [
+      link('beta', 'tools', 'Beta', 1),
+      link('alpha', 'tools', 'Alpha', 2),
+      link('guide', 'docs', 'Guide', 1, { note: '工具说明' }),
+    ]
+    const expected = [
+      ['tools', ['alpha', 'beta']],
+      ['docs', ['guide']],
+    ]
+
+    for (const select of [selectSearchMatchedSections, selectPinyinVisibleCategorySections]) {
+      expect(sectionSummary(select(categories, links, '工具', 'name'))).toEqual(expected)
+      expect(sectionSummary(select(categories, links, ' -- ', 'manual'))).toEqual([
+        ['tools', ['beta', 'alpha']],
+        ['docs', ['guide']],
+      ])
+    }
+    for (const query of ['Gong-Ju', 'gj']) {
+      expect(sectionSummary(selectPinyinVisibleCategorySections(categories, links, query, 'name'))).toEqual(expected)
+    }
   })
 
   it('sorts visible links by title and falls back to manual order for equal names', () => {

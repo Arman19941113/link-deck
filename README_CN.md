@@ -56,6 +56,7 @@ Link Deck 默认不需要后端服务，也不需要账号。链接、分类、�
 | 编辑选中链接 | `Cmd + Shift + E`         | `Ctrl + Shift + E`         |
 | 新建链接     | `Cmd + Shift + O`         | `Ctrl + Shift + O`         |
 | 删除选中链接 | `Cmd + Shift + Backspace` | `Ctrl + Shift + Backspace` |
+| 撤销删除链接 | `Cmd + Z`                 | `Ctrl + Z`                 |
 | 显示快捷键   | `Cmd + /`                 | `Ctrl + /`                 |
 
 ## 开发
@@ -88,3 +89,22 @@ pnpm test:e2e
 pnpm build
 pnpm preview
 ```
+
+## 私有 Sites 版本
+
+默认的 `pnpm build` 和 GitHub Pages 只使用浏览器本地存储。私有 Sites 版本通过登录账号同步分类、链接、手动顺序和上传的图标。主题、语言、显示密度、排序模式等偏好留在各设备。
+
+首次迁移时，从原页面导出 JSON 备份，再通过私有站点的设置导入一次。确认云端还没有数据时，站点会显示默认示例，直到你编辑或导入后才上传。导入、重置和清空都会替换整份云端数据。
+
+- 停止编辑 10 秒后自动上传。关页时会提前尝试，未确认的修改会在同一浏览器再次打开站点时补传。补传前不要清除站点数据。
+- 打开页面、切回标签页或恢复联网时检查更新。最后一次成功上传的整份数据生效，离线设备的补传可能覆盖其他设备的修改。没有云端历史版本，请保留重要备份。
+- 云端快照不含图片内容。内嵌的图片地址自动转为文件，原有 HTTP/HTTPS 地址保持不变。删除图标后，未引用的 R2 对象不会立即物理删除。
+
+在 Node.js 26 下构建 Worker 并运行隔离的浏览器测试。
+
+```bash
+pnpm build:sites
+pnpm test:sites
+```
+
+两种构建都会重新生成 `dist/`。Sites 发布副本使用 `build:sites` 作为构建命令。将生成的 `dist/server/index.js` 与 `drizzle/` 迁移一起发布，在独立副本的 `.openai/hosting.json` 中保留站点 ID，绑定 D1 为 `DB`、R2 为 `BUCKET`，省略 `static`。Worker 依赖 Sites 验证后的用户身份，请勿直接暴露在允许客户端自行指定身份头的服务器上。

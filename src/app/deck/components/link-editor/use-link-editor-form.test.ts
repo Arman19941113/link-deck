@@ -1,9 +1,10 @@
 // Verifies link editor form state, validation, and submit payloads.
 
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import i18n from '@/i18n'
+import { MAX_ICON_FILE_SIZE } from './constants'
 import { useLinkEditorForm } from './use-link-editor-form'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
@@ -21,6 +22,10 @@ vi.mock('sonner', () => ({
 describe('useLinkEditorForm', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   it('submits a new link with fallback name and default category', async () => {
@@ -241,6 +246,47 @@ describe('useLinkEditorForm', () => {
     expect(toastError).toHaveBeenCalledWith('请输入链接 URL', { id: 'link-editor-error' })
   })
 
+  it.each(['local', 'cloud'])('submits an inline SVG in %s mode', async mode => {
+    vi.stubEnv('VITE_STORAGE_MODE', mode)
+    const url = 'data:image/svg+xml,%3Csvg%2F%3E'
+    const { form, upsertLink } = renderLinkEditorForm()
+
+    act(() => {
+      form.current.setUrl('https://example.com/')
+      form.current.handleIconModeChange('url')
+      form.current.setIconUrl(url)
+    })
+    await submit(form.current.handleSubmit)
+
+    expect(upsertLink).toHaveBeenCalledWith(
+      expect.objectContaining(
+        mode === 'cloud'
+          ? { icon: undefined, iconFile: expect.objectContaining({ type: 'image/svg+xml', size: 6 }) }
+          : { icon: { type: 'url', url }, iconFile: null },
+      ),
+    )
+  })
+
+  it.each([
+    ['data:image/png;base64,YWJj', 'linkEditor.errors.invalidIconFile'],
+    ['ftp://example.com/abc.svg', 'linkEditor.errors.invalidIconUrl'],
+  ])('rejects an unsyncable icon URL %s without discarding the form', async (url, errorKey) => {
+    vi.stubEnv('VITE_STORAGE_MODE', 'cloud')
+    const { form, onOpenChange, upsertLink } = renderLinkEditorForm()
+
+    act(() => {
+      form.current.setUrl('https://example.com/')
+      form.current.handleIconModeChange('url')
+      form.current.setIconUrl(url)
+    })
+    await submit(form.current.handleSubmit)
+
+    expect(upsertLink).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(form.current.iconUrl).toBe(url)
+    expect(form.current.error).toBe(i18n.t(errorKey))
+  })
+
   it('requires an icon URL when URL icon mode is selected', async () => {
     const { form, upsertLink } = renderLinkEditorForm()
 
@@ -254,24 +300,51 @@ describe('useLinkEditorForm', () => {
     expect(form.current.error).toBe('请输入图标 URL')
   })
 
-  it('validates local icon file type and size before submit', async () => {
+  it.each([10, MAX_ICON_FILE_SIZE + 1])('rejects unsupported icon types without preview (%i bytes)', async size => {
     const { form, upsertLink } = renderLinkEditorForm()
-    const invalidFile = new File(['plain text'], 'icon.txt', { type: 'text/plain' })
+    const invalidFile = new File([new Uint8Array(size)], 'icon.txt', { type: 'text/plain' })
 
     await act(async () => {
       form.current.setUrl('https://example.com/')
       form.current.handleIconModeChange('file')
       form.current.handleIconFileChange(createFileInputChange(invalidFile))
     })
+    expect(form.current.isIconFileInvalid).toBe(true)
+    expect(form.current.currentFilePreviewUrl).toBeNull()
+    expect(form.current.error).toBe('请选择 PNG、JPEG、WebP 或 SVG 图标')
     await submit(form.current.handleSubmit)
 
     expect(upsertLink).not.toHaveBeenCalled()
     expect(form.current.error).toBe('请选择 PNG、JPEG、WebP 或 SVG 图标')
   })
 
+  it('previews oversized icons but only saves after replacing one with a file at the size limit', async () => {
+    const { form, upsertLink } = renderLinkEditorForm()
+    const svg = '<svg/>'.padEnd(MAX_ICON_FILE_SIZE)
+    const oversized = new File([svg, ' '], 'large.svg', { type: 'image/svg+xml' })
+    const atLimit = new File([svg], 'icon.svg', { type: 'image/svg+xml' })
+
+    act(() => {
+      form.current.setUrl('https://example.com/')
+      form.current.handleIconModeChange('file')
+      form.current.handleIconFileChange(createFileInputChange(oversized))
+    })
+    expect(form.current.isIconFileInvalid).toBe(true)
+    expect(form.current.currentFilePreviewUrl).toBeTruthy()
+    expect(form.current.error).toBe(i18n.t('linkEditor.errors.iconFileTooLarge'))
+    await submit(form.current.handleSubmit)
+    expect(upsertLink).not.toHaveBeenCalled()
+
+    act(() => form.current.handleIconFileChange(createFileInputChange(atLimit)))
+    expect(form.current.isIconFileInvalid).toBe(false)
+    expect(form.current.error).toBeNull()
+    await submit(form.current.handleSubmit)
+    expect(upsertLink).toHaveBeenCalledWith(expect.objectContaining({ iconFile: atLimit }))
+  })
+
   it('submits a selected valid file icon', async () => {
     const { form, upsertLink } = renderLinkEditorForm()
-    const iconFile = new File(['svg'], 'icon.svg', { type: 'image/svg+xml' })
+    const iconFile = new File(['<svg/>'], 'icon.svg', { type: 'image/svg+xml' })
 
     await act(async () => {
       form.current.setUrl('https://example.com/')

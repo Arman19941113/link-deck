@@ -1,8 +1,18 @@
 // IndexedDB schema, constants, and connection setup for Link Deck persistence.
 
-import { openDB, type DBSchema, type StoreKey, type StoreNames, type StoreValue } from 'idb'
+import { openDB, type DBSchema, type IDBPTransaction, type StoreNames } from 'idb'
 
+import { getLinkReferenceIssue } from '@/domain/deck/deck-guards'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
+import { siteUserId } from '@/lib/site-user'
+
+export type SyncState = {
+  clientId: string
+  localSeq: number
+  ackedSeq: number
+  changedAt: number
+  appliedRevision: number
+}
 
 export interface LinkDeckDb extends DBSchema {
   categories: {
@@ -18,10 +28,21 @@ export interface LinkDeckDb extends DBSchema {
     key: string
     value: StoredIconFile
   }
+  syncState: {
+    key: 'deck'
+    value: SyncState
+  }
 }
 
-const DATABASE_NAME = 'link-deck'
-const DATABASE_VERSION = 2
+export type DeckTransaction<Mode extends 'readonly' | 'readwrite' = 'readwrite'> = IDBPTransaction<
+  LinkDeckDb,
+  StoreNames<LinkDeckDb>[],
+  Mode
+>
+
+export const cloudEnabled = import.meta.env.VITE_STORAGE_MODE === 'cloud'
+const DATABASE_NAME = cloudEnabled ? `link-deck-sites-${siteUserId}` : 'link-deck'
+const DATABASE_VERSION = cloudEnabled ? 3 : 2
 
 export const dbPromise = openDB<LinkDeckDb>(DATABASE_NAME, DATABASE_VERSION, {
   upgrade(db) {
@@ -38,59 +59,70 @@ export const dbPromise = openDB<LinkDeckDb>(DATABASE_NAME, DATABASE_VERSION, {
     if (!db.objectStoreNames.contains('icons')) {
       db.createObjectStore('icons', { keyPath: 'id' })
     }
+
+    if (cloudEnabled && !db.objectStoreNames.contains('syncState')) {
+      // All tabs share this client identity until the browser's site data is cleared.
+      void db
+        .createObjectStore('syncState')
+        .put({ clientId: crypto.randomUUID(), localSeq: 0, ackedSeq: 0, changedAt: 0, appliedRevision: 0 }, 'deck')
+    }
   },
 })
 
-type LinkDeckStoreName = StoreNames<LinkDeckDb>
+const changes = new EventTarget()
 
-type WritableStore<TValue> = {
-  put(value: TValue): Promise<unknown>
+export function subscribeToDeckChanges(listener: () => void): () => void {
+  changes.addEventListener('change', listener)
+  return () => changes.removeEventListener('change', listener)
 }
 
-type DeletableStore<TKey extends IDBValidKey> = {
-  delete(key: TKey | IDBKeyRange): Promise<unknown>
-}
-
-type ClearableStore = {
-  clear(): Promise<unknown>
-}
-
-/** Saves records to one object store inside a short read/write transaction. */
-export async function putStoreRecords<TStoreName extends LinkDeckStoreName>(
-  storeName: TStoreName,
-  records: readonly StoreValue<LinkDeckDb, TStoreName>[],
-): Promise<void> {
+/** Commit one user action with its upload sequence. Return null for an unchanged deck. */
+export async function writeDeckChange<T>(write: (tx: DeckTransaction) => Promise<T>): Promise<T> {
   const db = await dbPromise
-  const tx = db.transaction(storeName, 'readwrite')
+  const tx = db.transaction(Array.from(db.objectStoreNames), 'readwrite')
+  const [result] = await Promise.all([commit(), tx.done])
 
-  await Promise.all([...queuePutRecords(tx.store, records), tx.done])
+  if (cloudEnabled && result !== null) {
+    changes.dispatchEvent(new Event('change'))
+  }
+  return result
+
+  async function commit() {
+    const value = await write(tx)
+    if (cloudEnabled && value !== null) {
+      await recordChange(tx)
+    }
+    return value
+  }
 }
 
-/** Deletes records from one object store inside a short read/write transaction. */
-export async function deleteStoreRecords<TStoreName extends LinkDeckStoreName>(
-  storeName: TStoreName,
-  keys: readonly StoreKey<LinkDeckDb, TStoreName>[],
-): Promise<void> {
-  const db = await dbPromise
-  const tx = db.transaction(storeName, 'readwrite')
+async function recordChange(tx: DeckTransaction): Promise<void> {
+  const [state, categories, links, icons] = await Promise.all([
+    readSyncState(tx),
+    tx.objectStore('categories').getAllKeys(),
+    tx.objectStore('links').getAll(),
+    tx.objectStore('icons').getAllKeys(),
+  ])
+  // Another tab may have removed a category or icon while an editor was open.
+  if (getLinkReferenceIssue(links, new Set(categories), new Set(icons))) {
+    tx.abort()
+    return
+  }
+  await tx.objectStore('syncState').put({ ...state, localSeq: state.localSeq + 1, changedAt: Date.now() }, 'deck')
+}
 
-  await Promise.all([...queueDeleteRecords(tx.store, keys), tx.done])
+export async function readSyncState(tx: DeckTransaction<'readonly'> | DeckTransaction): Promise<SyncState> {
+  const state = await tx.objectStore('syncState').get('deck')
+  if (!state) {
+    throw new Error('Missing sync state')
+  }
+  return state
 }
 
 /** Queues put requests without yielding control so IndexedDB transactions stay active. */
-export function queuePutRecords<TValue>(store: WritableStore<TValue>, records: readonly TValue[]): Promise<unknown>[] {
-  return records.map(record => store.put(record))
-}
-
-/** Queues delete requests without yielding control so IndexedDB transactions stay active. */
-export function queueDeleteRecords<TKey extends IDBValidKey>(
-  store: DeletableStore<TKey>,
-  keys: readonly TKey[],
+export function queuePutRecords<T>(
+  store: { put(value: T): Promise<unknown> },
+  records: readonly T[],
 ): Promise<unknown>[] {
-  return keys.map(key => store.delete(key))
-}
-
-/** Queues clear requests without yielding control so IndexedDB transactions stay active. */
-export function queueClearStores(stores: readonly ClearableStore[]): Promise<unknown>[] {
-  return stores.map(store => store.clear())
+  return records.map(record => store.put(record))
 }

@@ -8,21 +8,16 @@ import { createCategoryRecord, renameCategoryRecord } from '@/domain/deck/catego
 import { createCategoryDeleteChanges, type DeleteCategoryLinksStrategy } from '@/domain/deck/category-delete-changes'
 import { mergeCategory, mergeLinks, removeLinks } from '@/domain/deck/deck-collection'
 import { reorderCategories } from '@/domain/deck/reorder'
-import type { Category, SavedLink } from '@/domain/deck/types'
+import type { Category } from '@/domain/deck/types'
 import { deckPersistenceService } from '@/services/deck-persistence'
-
-type CategoryActionDeps = DeckActionDeps & {
-  cleanupIconIfUnused: (iconId: string, nextLinks: SavedLink[]) => Promise<void>
-}
 
 /** Creates category actions that coordinate optimistic state and queued persistence. */
 export function useCategoryActions({
   categoriesRef,
-  cleanupIconIfUnused,
   commitOptimisticDeckDataPatch,
   linksRef,
   setError,
-}: CategoryActionDeps) {
+}: DeckActionDeps) {
   const addCategory = useCallback(
     async (nameInput: string): Promise<Category> => {
       const latestCategories = categoriesRef.current
@@ -82,32 +77,15 @@ export function useCategoryActions({
         throw deleteChangesError
       }
 
-      if (!deleteChanges.movedLinks.length && !deleteChanges.deletedLinkIds.length) {
-        commitOptimisticDeckDataPatch({ categories: deleteChanges.nextCategories }, () =>
-          deckPersistenceService.persistCategoryDeleteChanges(deleteChanges),
-        )
-        return
-      }
+      const nextLinks = deleteChanges.movedLinks.length
+        ? mergeLinks(latestLinks, deleteChanges.movedLinks)
+        : removeLinks(latestLinks, deleteChanges.deletedLinkIds)
 
-      if (deleteChanges.movedLinks.length) {
-        const nextLinks = mergeLinks(linksRef.current, deleteChanges.movedLinks)
-
-        commitOptimisticDeckDataPatch({ categories: deleteChanges.nextCategories, links: nextLinks }, () =>
-          deckPersistenceService.persistCategoryDeleteChanges(deleteChanges),
-        )
-        return
-      }
-
-      const nextLinks = removeLinks(linksRef.current, deleteChanges.deletedLinkIds)
-
-      commitOptimisticDeckDataPatch({ categories: deleteChanges.nextCategories, links: nextLinks }, async () => {
-        await deckPersistenceService.persistCategoryDeleteChanges(deleteChanges)
-        for (const iconId of deleteChanges.localIconIdsToCleanup) {
-          await cleanupIconIfUnused(iconId, nextLinks)
-        }
-      })
+      commitOptimisticDeckDataPatch({ categories: deleteChanges.nextCategories, links: nextLinks }, () =>
+        deckPersistenceService.persistCategoryDeleteChanges(deleteChanges),
+      )
     },
-    [categoriesRef, cleanupIconIfUnused, commitOptimisticDeckDataPatch, linksRef, setError],
+    [categoriesRef, commitOptimisticDeckDataPatch, linksRef, setError],
   )
 
   const reorderCategoryList = useCallback(

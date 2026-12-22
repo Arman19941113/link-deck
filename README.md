@@ -56,6 +56,7 @@ Clearing browser site data, switching browsers, or using private browsing can re
 | Edit selected link | `Cmd + Shift + E` | `Ctrl + Shift + E` |
 | Create link | `Cmd + Shift + O` | `Ctrl + Shift + O` |
 | Delete selected link | `Cmd + Shift + Backspace` | `Ctrl + Shift + Backspace` |
+| Undo link deletion | `Cmd + Z` | `Ctrl + Z` |
 | Show shortcuts | `Cmd + /` | `Ctrl + /` |
 
 ## Development
@@ -88,3 +89,22 @@ Production build:
 pnpm build
 pnpm preview
 ```
+
+## Private Sites build
+
+The default `pnpm build` and GitHub Pages keep all data in the browser. A private Sites deployment syncs categories, links, manual order, and uploaded icons for the signed-in account. Preferences such as theme, language, density, and sort mode stay on each device.
+
+To migrate, export a JSON backup from the original page and import it once in the private Site's settings. When the cloud has no data, the Site shows examples until you edit or import. Importing, resetting, and clearing replace the entire cloud deck.
+
+- Uploads start 10 seconds after the last edit. Closing the page triggers a best-effort upload. Reopen the Site in the same browser to retry unconfirmed edits before clearing site data.
+- Opening the page, returning to the tab, or reconnecting checks for updates. The last successful upload wins, so an offline device can overwrite edits from another device. Keep backups of important data. There is no cloud revision history.
+- Snapshots exclude image bytes. Inline image URLs become files, while HTTP/HTTPS URLs remain unchanged. Unreferenced R2 objects are not immediately deleted.
+
+Build the Worker and run isolated browser tests with Node.js 26.
+
+```bash
+pnpm build:sites
+pnpm test:sites
+```
+
+Both builds replace `dist/`. Use the `build:sites` command as the build step in a separate Sites checkout. Publish `dist/server/index.js` with the migrations in `drizzle/`. Keep the Site ID in that checkout's `.openai/hosting.json`, bind D1 as `DB` and R2 as `BUCKET`, and omit `static`. The Worker trusts identity verified by Sites. Never expose it through a server that accepts identity headers supplied by visitors.

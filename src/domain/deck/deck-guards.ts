@@ -67,6 +67,28 @@ export function isSavedLink(value: unknown): value is SavedLink {
   )
 }
 
+/** Both backup and cloud formats require unique IDs and a complete set of references. */
+export function getDeckIntegrityIssue(categories: Category[], links: SavedLink[], iconFiles: { id: string }[]) {
+  const categoryIds = new Set(categories.map(category => category.id))
+  const iconIds = new Set(iconFiles.map(file => file.id))
+
+  if (categoryIds.size !== categories.length) return 'duplicateCategories'
+  if (new Set(links.map(link => link.id)).size !== links.length) return 'duplicateLinks'
+  if (iconIds.size !== iconFiles.length) return 'duplicateIcons'
+
+  return getLinkReferenceIssue(links, categoryIds, iconIds)
+}
+
+export function getLinkReferenceIssue(
+  links: SavedLink[],
+  categoryIds: ReadonlySet<string>,
+  iconIds: ReadonlySet<string>,
+) {
+  if (links.some(link => !categoryIds.has(link.categoryId))) return 'missingCategory'
+  if (links.some(link => link.icon.type === 'file' && !iconIds.has(link.icon.fileId))) return 'missingIcon'
+  return null
+}
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }

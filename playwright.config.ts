@@ -11,6 +11,7 @@ export default defineConfig({
   outputDir: 'test-results',
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   testDir: './e2e',
+  testIgnore: '**/sites-sync.spec.ts',
   timeout: 30000,
   use: {
     baseURL: 'http://127.0.0.1:4173',

@@ -39,6 +39,7 @@ export function selectSearchMatchedSections(
   links: SavedLink[],
   query: string,
   sortMode: SortMode,
+  matchesQuery = matchesNormalizedSearchQuery,
 ): VisibleCategorySection[] {
   const normalizedQuery = normalizeSearchText(query)
 
@@ -49,11 +50,10 @@ export function selectSearchMatchedSections(
       return []
     }
 
-    const categoryMatches = normalizedQuery ? matchesNormalizedSearchQuery([category.name], normalizedQuery) : false
     const visibleLinks =
-      !normalizedQuery || categoryMatches
+      !normalizedQuery || matchesQuery([category.name], normalizedQuery)
         ? categoryLinks
-        : categoryLinks.filter(link => linkMatchesQuery(link, normalizedQuery))
+        : categoryLinks.filter(link => matchesQuery([link.name, link.url, link.note ?? ''], normalizedQuery))
 
     if (!visibleLinks.length) {
       return []
@@ -71,9 +71,4 @@ export function selectSearchMatchedSections(
 /** Creates a stable new array sorted by the domain order field. */
 function sortByOrder<T extends { order: number }>(items: T[]): T[] {
   return [...items].sort((left, right) => left.order - right.order)
-}
-
-/** Checks whether the link fields match the query. */
-function linkMatchesQuery(link: SavedLink, normalizedQuery: string): boolean {
-  return matchesNormalizedSearchQuery([link.name, link.url, link.note ?? ''], normalizedQuery)
 }

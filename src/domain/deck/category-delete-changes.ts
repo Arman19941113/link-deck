@@ -15,7 +15,7 @@ export type DeleteCategoryLinksStrategy =
       mode: 'delete-links'
     }
 
-type CategoryDeleteChanges = {
+export type CategoryDeleteChanges = {
   categoryIdToDelete: string
   nextCategories: Category[]
   movedLinks: SavedLink[]

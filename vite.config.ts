@@ -7,6 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { vendorChunkGroups } from './config/vite/vendor-chunks'
 
 const siteBasePath = process.env.VITE_BASE_PATH ?? '/'
+const cloud = process.env.VITE_STORAGE_MODE === 'cloud'
 const appThemeColor = '#f5f1ec'
 
 // https://vite.dev/config/
@@ -40,7 +41,7 @@ export default defineConfig({
   },
   lint: {
     plugins: ['react', 'import'],
-    ignorePatterns: ['dist/**'],
+    ignorePatterns: ['dist/**', 'dist-ssr/**'],
     rules: {
       'react/exhaustive-deps': 'error',
       'react/rules-of-hooks': 'error',
@@ -65,7 +66,7 @@ export default defineConfig({
     },
     css: true,
     environment: 'jsdom',
-    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**', 'dist-ssr/**'],
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
   },
@@ -75,7 +76,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['**/*'],
+      includeAssets: cloud ? ['favicon.svg', 'brand/*.svg', 'pwa-*.png'] : ['**/*'],
       manifest: {
         name: 'Link Deck',
         short_name: 'Link Deck',
@@ -106,6 +107,21 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['index.html', 'assets/**/*.{js,css,html,ico,png,svg,webmanifest,woff,woff2}'],
+        ...(cloud && {
+          // Replace legacy personalized precaches. Only the account-neutral shell can be used offline.
+          skipWaiting: true,
+          directoryIndex: null,
+          navigateFallback: null,
+          runtimeCaching: [
+            {
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname === '/',
+              handler: 'NetworkOnly' as const,
+              options: {
+                precacheFallback: { fallbackURL: '/index.html' },
+              },
+            },
+          ],
+        }),
       },
     }),
   ]),

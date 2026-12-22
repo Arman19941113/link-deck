@@ -5,7 +5,7 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 ## Product
 
 - Link Deck is a local-first browser start page for saving, grouping, searching, and opening frequently used links.
-- There is no backend or account system. Deck data, settings, and uploaded icons live in browser storage.
+- Keep the default build and GitHub Pages fully local and usable without an account. Only the [private Sites build](README.md#private-sites-build) syncs deck data. Keep `localStorage` preferences and caches on the device in both builds.
 - Optimize for quiet, fast daily desktop use. The app intentionally has a `64rem` minimum body width; do not replace this with a broad mobile-first rewrite unless requested.
 
 ## Architecture
@@ -17,10 +17,19 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 
 ## Persistence
 
-- IndexedDB schema changes must update `DATABASE_VERSION` and upgrade logic in `src/repositories/schema.ts`.
+- For IndexedDB schema changes, update `DATABASE_VERSION` and upgrade logic in `src/repositories/schema.ts` for each affected build. The two builds use separate databases and versions.
 - Preserve `createdAt`, `updatedAt`, and `order` semantics for links, categories, and icons.
 - Category deletion, link moves, and reorder operations must keep references valid and avoid orphaned links.
 - Import/export changes must account for defaults, existing browser data, stored icon files, and portable backup payloads. Export should exclude transient UI/runtime state.
+- For import, reset, and clear, wait for the IndexedDB transaction to commit before replacing visible data, clearing undo history, or reporting success. Cloud upload happens separately.
+
+## Private Sites sync
+
+- The Worker in `server/` trusts only the identity verified by Sites. Scope IndexedDB, startup snapshots, D1 rows, and R2 objects to that account. Keep the cached app shell account-neutral.
+- On a new device, seed examples only after the server confirms there is no deck. A failed read or an intentionally cleared deck must never trigger seeding.
+- Commit local edits and their upload sequence together. Debounce uploads for 10 seconds, try to flush on page exit, and retry unacknowledged edits on the next visit.
+- Across devices, the last accepted full snapshot wins. Update the deck and `sync_clients` atomically in D1 to ignore duplicate or older sequences from the same client. Keep D1 migrations in `drizzle/`.
+- Cloud snapshots contain categories, links, manual order, and icon metadata. Convert inline image URLs to file icons and store the bytes in R2. Portable JSON backups still embed the files.
 
 ## UI and i18n
 
@@ -38,3 +47,4 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 - Use Vite+ test for domain, hooks, and components. Use Playwright only for browser-backed flows such as IndexedDB workflows, dialogs, and screenshots.
 - After edits, run `pnpm check:fix`.
 - For behavior changes, also run `pnpm test` or `pnpm test:e2e` when relevant.
+- `pnpm test:e2e` excludes Sites. For Sites browser flows, run `pnpm build:sites` followed by `pnpm test:sites`. Tests load the built Worker directly, and both builds replace `dist/`.

@@ -71,14 +71,12 @@ export function useDeckActions({
   const settingsActions = useDeckSettingsActions(mutationCommitter)
   const linkActions = useLinkActions(actionDeps)
   const backupActions = useDeckBackupActions({
-    ...mutationCommitter,
+    applyDeckDataPatch,
+    enqueuePersistence,
     onReplaceDeck: linkActions.dismissLinkDeletionToasts,
     setError,
   })
-  const categoryActions = useCategoryActions({
-    ...actionDeps,
-    cleanupIconIfUnused: linkActions.cleanupIconIfUnused,
-  })
+  const categoryActions = useCategoryActions(actionDeps)
   const loadStoredIconFile = useCallback(
     async (id: string) => {
       // An optimistically restored card can render before its icon has been written back.

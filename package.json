@@ -14,7 +14,9 @@
     "test:watch": "vp test",
     "test:coverage": "vp test run --coverage",
     "preview": "vp preview",
-    "prepare": "vp config"
+    "prepare": "vp config",
+    "build:sites": "tsc -b && node scripts/build-sites.mjs",
+    "test:sites": "playwright test -c playwright.sites.config.ts"
   },
   "dependencies": {
     "@dnd-kit/abstract": "^0.5.4",

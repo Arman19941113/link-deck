@@ -1,4 +1,4 @@
-// Creates optimistic link mutation, opening, movement, and icon cleanup actions.
+// Creates optimistic link mutation, opening and movement actions.
 
 import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { createDeckRecordId, getDeckActionErrorMessage } from './deck-action-utils'
 import type { DeckActionDeps } from './deck-action-deps'
 import { DEFAULT_CATEGORY_ID } from '@/domain/deck/categories'
-import { createFileIcon, createStoredIconFile, isIconReferenced } from '@/domain/deck/link-icons'
+import { createFileIcon, createStoredIconFile } from '@/domain/deck/link-icons'
 import { getNextLinkOrder } from '@/domain/deck/link-order'
 import { createLinkUpsertPlan, type UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
 import { getChangedLinks, mergeLink, mergeLinks, removeLinks } from '@/domain/deck/deck-collection'
@@ -44,21 +44,6 @@ export function useLinkActions({
 
   useEffect(() => dismissLinkDeletionToasts, [dismissLinkDeletionToasts])
 
-  const cleanupIconIfUnused = useCallback(
-    async (iconId: string, nextLinks: SavedLink[]) => {
-      if (isIconReferenced(nextLinks, iconId)) {
-        return
-      }
-
-      try {
-        await deckPersistenceService.deleteIconFile(iconId)
-      } catch (cleanupError) {
-        setError(t('deck.errors.iconCleanupFailed', { message: getDeckActionErrorMessage(cleanupError) }))
-      }
-    },
-    [setError, t],
-  )
-
   const upsertLink = useCallback(
     async (input: UpsertLinkInput): Promise<SavedLink> => {
       const latestCategories = categoriesRef.current
@@ -83,35 +68,17 @@ export function useLinkActions({
 
       const nextLinks = mergeLinks(latestLinks, upsertPlan.changedLinks)
 
-      commitOptimisticDeckDataPatch(
-        { links: nextLinks },
-        async () => {
-          if (savedIconFile) {
-            await deckPersistenceService.saveIconFileRecord(savedIconFile)
-          }
-
-          if (upsertPlan.changedLinks.length === 1) {
-            await deckPersistenceService.saveLink(upsertPlan.changedLinks[0])
-          } else {
-            await deckPersistenceService.saveLinks(upsertPlan.changedLinks)
-          }
-
-          if (upsertPlan.previousLocalIconId && upsertPlan.previousLocalIconId !== upsertPlan.nextLocalIconId) {
-            await cleanupIconIfUnused(upsertPlan.previousLocalIconId, nextLinks)
-          }
-        },
-        {
-          onRollback: () => {
-            if (savedIconFile) {
-              void deckPersistenceService.deleteIconFile(savedIconFile.id)
-            }
-          },
-        },
+      commitOptimisticDeckDataPatch({ links: nextLinks }, () =>
+        deckPersistenceService.saveLinks(
+          upsertPlan.changedLinks,
+          savedIconFile,
+          upsertPlan.previousLocalIconId !== upsertPlan.nextLocalIconId ? upsertPlan.previousLocalIconId : null,
+        ),
       )
 
       return upsertPlan.link
     },
-    [categoriesRef, cleanupIconIfUnused, commitOptimisticDeckDataPatch, linksRef, setError],
+    [categoriesRef, commitOptimisticDeckDataPatch, linksRef, setError],
   )
 
   const undoLinkDeletion = useCallback(
@@ -236,7 +203,6 @@ export function useLinkActions({
   )
 
   return {
-    cleanupIconIfUnused,
     deleteLink,
     dismissLinkDeletionToasts,
     moveLinkToCategory,

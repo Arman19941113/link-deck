@@ -1,74 +1,64 @@
 // Link repository operations over IndexedDB.
 
-import { getLocalIconId, isIconReferenced } from '@/domain/deck/link-icons'
+import { getLocalIconId } from '@/domain/deck/link-icons'
 import type { SavedLink, StoredIconFile } from '@/domain/deck/types'
-import { dbPromise, putStoreRecords } from './schema'
+import { deleteUnreferencedIcons } from './icon'
+import { queuePutRecords, writeDeckChange } from './schema'
 
 type DeletedLink = {
   link: SavedLink
   iconFile: StoredIconFile | undefined
 }
 
-/** Saves link records in bulk. */
-export async function saveLinks(links: SavedLink[]): Promise<void> {
-  await putStoreRecords('links', links)
-}
+/** Keep the saved links and their file references in the same upload batch. */
+export async function saveLinks(
+  links: SavedLink[],
+  iconFile?: StoredIconFile | null,
+  replacedIconId?: string | null,
+): Promise<void> {
+  if (!links.length) return
 
-/** Saves a single link record. */
-export async function saveLink(link: SavedLink): Promise<void> {
-  await saveLinks([link])
+  await writeDeckChange(async tx => {
+    await Promise.all([
+      ...queuePutRecords(tx.objectStore('links'), links),
+      iconFile && tx.objectStore('icons').put(iconFile),
+    ])
+    if (replacedIconId) {
+      await deleteUnreferencedIcons(tx, [replacedIconId])
+    }
+  })
 }
 
 /** Deletes a link and any newly orphaned icon, returning the records needed to undo it. */
-export async function deleteLink(linkId: string): Promise<DeletedLink | undefined> {
-  const db = await dbPromise
-  const tx = db.transaction(['links', 'icons'], 'readwrite')
-  const links = tx.objectStore('links')
-  const icons = tx.objectStore('icons')
-
-  const [deletedLink] = await Promise.all([deleteRecords(), tx.done])
-  return deletedLink
-
-  async function deleteRecords(): Promise<DeletedLink | undefined> {
+export async function deleteLink(linkId: string): Promise<DeletedLink | null> {
+  return writeDeckChange(async tx => {
+    const links = tx.objectStore('links')
     const link = await links.get(linkId)
 
-    if (!link) {
-      return undefined
-    }
+    if (!link) return null
 
     await links.delete(linkId)
     const iconId = getLocalIconId(link.icon)
-
-    if (!iconId) {
-      return { link, iconFile: undefined }
-    }
-
-    const [iconFile, remainingLinks] = await Promise.all([icons.get(iconId), links.getAll()])
-
-    if (iconFile && !isIconReferenced(remainingLinks, iconId)) {
-      await icons.delete(iconId)
+    const iconFile = iconId ? await tx.objectStore('icons').get(iconId) : undefined
+    if (iconFile) {
+      await deleteUnreferencedIcons(tx, [iconFile.id])
     }
 
     return { link, iconFile }
-  }
+  })
 }
 
 /** Restores the saved link and its icon together without overwriting existing records. */
 export async function restoreLink(link: SavedLink, iconFile: StoredIconFile | undefined): Promise<void> {
-  const db = await dbPromise
-  const tx = db.transaction(['categories', 'links', 'icons'], 'readwrite')
-  const icons = tx.objectStore('icons')
-
-  await Promise.all([restoreRecords(), tx.done])
-
-  async function restoreRecords(): Promise<void> {
+  await writeDeckChange(async tx => {
     const category = await tx.objectStore('categories').getKey(link.categoryId)
 
     if (category === undefined) {
       throw new Error('Category not found')
     }
 
+    const icons = tx.objectStore('icons')
     const hasIcon = iconFile && (await icons.getKey(iconFile.id)) !== undefined
     await Promise.all([tx.objectStore('links').add(link), iconFile && !hasIcon ? icons.add(iconFile) : undefined])
-  }
+  })
 }

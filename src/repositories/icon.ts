@@ -1,12 +1,8 @@
 // Icon file repository operations over IndexedDB.
 
+import { isIconReferenced } from '@/domain/deck/link-icons'
 import type { StoredIconFile } from '@/domain/deck/types'
-import { dbPromise, deleteStoreRecords, putStoreRecords } from './schema'
-
-/** Saves a prebuilt user-uploaded icon record. */
-export async function saveIconFileRecord(iconFile: StoredIconFile): Promise<void> {
-  await putStoreRecords('icons', [iconFile])
-}
+import { dbPromise, type DeckTransaction } from './schema'
 
 /** Reads a saved local icon file by id. */
 export async function getIconFile(id: string): Promise<StoredIconFile | undefined> {
@@ -15,7 +11,11 @@ export async function getIconFile(id: string): Promise<StoredIconFile | undefine
   return db.get('icons', id)
 }
 
-/** Deletes a saved local icon file. */
-export async function deleteIconFile(id: string): Promise<void> {
-  await deleteStoreRecords('icons', [id])
+/** Check persisted references after the link updates, including changes made in other tabs. */
+export async function deleteUnreferencedIcons(tx: DeckTransaction, ids: string[]): Promise<void> {
+  if (!ids.length) return
+
+  const links = await tx.objectStore('links').getAll()
+  const icons = tx.objectStore('icons')
+  await Promise.all(ids.filter(id => !isIconReferenced(links, id)).map(id => icons.delete(id)))
 }

@@ -1,6 +1,6 @@
 // Defines the portable deck backup format and validates import/export payloads.
 
-import { isCategory, isRecord, isSavedLink, isTimestamp } from './deck-guards'
+import { getDeckIntegrityIssue, isCategory, isRecord, isSavedLink, isTimestamp } from './deck-guards'
 import type { Category, StoredIconFile, SavedLink, PersistedAppState } from './types'
 
 type ExportedIconFile = Omit<StoredIconFile, 'blob'> & {
@@ -103,27 +103,16 @@ export async function parseDeckBackupPayload(json: string, blobCodec: DeckBackup
     throw new Error('Import file contains invalid icon files')
   }
 
-  const categoryIds = new Set(categories.map(category => category.id))
-  const iconFileIds = new Set(exportedIconFiles.map(iconFile => iconFile.id))
-
-  if (categoryIds.size !== categories.length) {
-    throw new Error('Import file contains duplicate categories')
-  }
-
-  if (new Set(links.map(link => link.id)).size !== links.length) {
-    throw new Error('Import file contains duplicate links')
-  }
-
-  if (iconFileIds.size !== exportedIconFiles.length) {
-    throw new Error('Import file contains duplicate icon files')
-  }
-
-  if (links.some(link => !categoryIds.has(link.categoryId))) {
-    throw new Error('Import file contains links for missing categories')
-  }
-
-  if (links.some(link => link.icon.type === 'file' && !iconFileIds.has(link.icon.fileId))) {
-    throw new Error('Import file contains links with missing icon files')
+  const issue = getDeckIntegrityIssue(categories, links, exportedIconFiles)
+  if (issue) {
+    const messages = {
+      duplicateCategories: 'Import file contains duplicate categories',
+      duplicateLinks: 'Import file contains duplicate links',
+      duplicateIcons: 'Import file contains duplicate icon files',
+      missingCategory: 'Import file contains links for missing categories',
+      missingIcon: 'Import file contains links with missing icon files',
+    }
+    throw new Error(messages[issue])
   }
 
   const iconFiles = await Promise.all(

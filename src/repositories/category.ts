@@ -1,18 +1,17 @@
 // Category repository operations over IndexedDB.
 
-import type { Category, SavedLink } from '@/domain/deck/types'
-import { dbPromise, putStoreRecords, queueDeleteRecords, queuePutRecords } from './schema'
+import type { CategoryDeleteChanges } from '@/domain/deck/category-delete-changes'
+import type { Category } from '@/domain/deck/types'
+import { deleteUnreferencedIcons } from './icon'
+import { queuePutRecords, writeDeckChange } from './schema'
 
-export type CategoryDeletePersistenceChanges = {
-  categoryIdToDelete: string
-  nextCategories: Category[]
-  movedLinks: SavedLink[]
-  deletedLinkIds: string[]
-}
+export type CategoryDeletePersistenceChanges = CategoryDeleteChanges
 
 /** Saves category records in bulk. */
 export async function saveCategories(categories: Category[]): Promise<void> {
-  await putStoreRecords('categories', categories)
+  await writeDeckChange(async tx => {
+    await Promise.all(queuePutRecords(tx.objectStore('categories'), categories))
+  })
 }
 
 /** Saves a single category record. */
@@ -20,23 +19,24 @@ export async function saveCategory(category: Category): Promise<void> {
   await saveCategories([category])
 }
 
-/** Persists a category deletion and its link changes in one transaction. */
+/** Persists a category deletion and its link and icon changes in one transaction. */
 export async function persistCategoryDeleteChanges({
   categoryIdToDelete,
   nextCategories,
   movedLinks,
   deletedLinkIds,
+  localIconIdsToCleanup,
 }: CategoryDeletePersistenceChanges): Promise<void> {
-  const db = await dbPromise
-  const tx = db.transaction(['categories', 'links'], 'readwrite')
-  const categoryStore = tx.objectStore('categories')
-  const linkStore = tx.objectStore('links')
+  await writeDeckChange(async tx => {
+    const categories = tx.objectStore('categories')
+    const links = tx.objectStore('links')
 
-  await Promise.all([
-    ...queuePutRecords(linkStore, movedLinks),
-    ...queueDeleteRecords(linkStore, deletedLinkIds),
-    ...queueDeleteRecords(categoryStore, [categoryIdToDelete]),
-    ...queuePutRecords(categoryStore, nextCategories),
-    tx.done,
-  ])
+    await Promise.all([
+      ...queuePutRecords(links, movedLinks),
+      ...deletedLinkIds.map(id => links.delete(id)),
+      categories.delete(categoryIdToDelete),
+      ...queuePutRecords(categories, nextCategories),
+    ])
+    await deleteUnreferencedIcons(tx, localIconIdsToCleanup)
+  })
 }

@@ -16,13 +16,16 @@ import {
 import { isAppLanguage, type AppLanguage } from '@/domain/settings/language'
 import { isCategory, isRecord, isSavedLink } from '@/domain/deck/deck-guards'
 import { readLocalStorageJsonOrString, writeLocalStorageJson } from '@/lib/local-storage'
+import { siteUserId } from '@/lib/site-user'
 
 const LOCAL_STORAGE_KEY_THEME_COLOR = 'link-deck.theme-color'
 const LOCAL_STORAGE_KEY_DESIGN_STYLE = 'link-deck.design-style'
 const LOCAL_STORAGE_KEY_DISPLAY_SIZE = 'link-deck.display-size'
 const LOCAL_STORAGE_KEY_LANGUAGE = 'link-deck.language'
 const LOCAL_STORAGE_KEY_SORT_MODE = 'link-deck.sort-mode'
-const LOCAL_STORAGE_KEY_STARTUP_DECK_SNAPSHOT = 'link-deck.deck-snapshot'
+const LOCAL_STORAGE_KEY_STARTUP_DECK_SNAPSHOT = siteUserId
+  ? `link-deck.deck-snapshot.${siteUserId}`
+  : 'link-deck.deck-snapshot'
 const STARTUP_DECK_SNAPSHOT_VERSION = 1
 
 /** Lightweight deck data cached for synchronous startup rendering. */

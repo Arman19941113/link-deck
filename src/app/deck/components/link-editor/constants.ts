@@ -2,11 +2,11 @@
 
 import type { SavedLink } from '@/domain/deck/types'
 
+export { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '@/domain/deck/cloud-deck'
+
 export type IconMode = 'auto' | 'builtin' | 'url' | 'file'
 
 export const ICON_FILE_ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml'
-export const MAX_ICON_FILE_SIZE = 1024 * 1024
-export const ACCEPTED_ICON_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'])
 
 const EXPLICIT_HTTP_SCHEME = /^https?:\/\//i
 

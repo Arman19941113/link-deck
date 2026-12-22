@@ -27,6 +27,7 @@ export function useDeckShellViewModel(language: AppLanguage): DeckShellViewModel
   const runtimeState = useDeckRuntimeState()
 
   useDeckLifecycle({
+    applyDeckDataPatch: runtimeState.applyDeckDataPatch,
     applyLoadedDeckSnapshot: runtimeState.applyLoadedDeckSnapshot,
     language,
     setError: runtimeState.setError,

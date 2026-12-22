@@ -15,10 +15,12 @@ import {
 } from './constants'
 import { DEFAULT_BUILTIN_ICON, findBuiltinIconByNameKeywords } from '@/components/builtin-icon/builtin-icon-registry'
 import { DEFAULT_CATEGORY_ID, sortCategoriesByOrder } from '@/domain/deck/categories'
+import { isWebUrl } from '@/domain/deck/cloud-deck'
 import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
 import { getLinkDomainKeywords } from '@/domain/deck/link-url'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
+import { dataIconFile, validateIconFile } from '@/services/cloud-icons'
 
 type BuiltinIconValue = Extract<SavedLinkIcon, { type: 'builtin' }>
 
@@ -76,9 +78,7 @@ export function useLinkEditorForm({
   const savedIconFileId = link?.icon.type === 'file' ? link.icon.fileId : null
   const activeExistingFileIconPreview =
     savedIconFileId && existingFileIconPreview?.fileId === savedIconFileId ? existingFileIconPreview : null
-  const isIconFileInvalid = Boolean(
-    iconFile && (!ACCEPTED_ICON_MIME_TYPES.has(iconFile.type) || iconFile.size > MAX_ICON_FILE_SIZE),
-  )
+  const iconFileErrorKey = iconFile && checkIconFile(iconFile).errorKey
   const currentFileLabel = useMemo(() => {
     if (iconFile) {
       return iconFile.name
@@ -202,7 +202,7 @@ export function useLinkEditorForm({
     setError(null)
   }
 
-  /** Validates file size and stores the pending icon upload. */
+  /** Previews supported image types even when they exceed the size limit. */
   function handleIconFileChange(event: ChangeEvent<HTMLInputElement>): void {
     const file = event.target.files?.[0] ?? null
 
@@ -215,18 +215,15 @@ export function useLinkEditorForm({
 
     setIconFile(file)
 
-    if (!ACCEPTED_ICON_MIME_TYPES.has(file.type)) {
-      showError(t('linkEditor.errors.chooseIconFileType'))
-      return
+    const { canPreview, errorKey } = checkIconFile(file)
+    if (canPreview) {
+      const previewUrl = URL.createObjectURL(file)
+      pendingFileIconPreviewUrlRef.current = previewUrl
+      setPendingFileIconPreviewUrl(previewUrl)
     }
 
-    const previewUrl = URL.createObjectURL(file)
-
-    pendingFileIconPreviewUrlRef.current = previewUrl
-    setPendingFileIconPreviewUrl(previewUrl)
-
-    if (file.size > MAX_ICON_FILE_SIZE) {
-      showError(t('linkEditor.errors.iconFileTooLarge'))
+    if (errorKey) {
+      showError(t(errorKey))
       return
     }
 
@@ -269,13 +266,8 @@ export function useLinkEditorForm({
       return
     }
 
-    if (submittedIconMode === 'file' && iconFile && !ACCEPTED_ICON_MIME_TYPES.has(iconFile.type)) {
-      showError(t('linkEditor.errors.chooseIconFileType'))
-      return
-    }
-
-    if (submittedIconMode === 'file' && iconFile && iconFile.size > MAX_ICON_FILE_SIZE) {
-      showError(t('linkEditor.errors.iconFileTooLarge'))
+    if (submittedIconMode === 'file' && iconFileErrorKey) {
+      showError(t(iconFileErrorKey))
       return
     }
 
@@ -284,12 +276,25 @@ export function useLinkEditorForm({
       return
     }
 
-    const icon = createSubmittedIcon(submittedIconMode, trimmedIconUrl, submittedBuiltinIcon, link)
-
     setIsSaving(true)
     setError(null)
 
     try {
+      let icon = createSubmittedIcon(submittedIconMode, trimmedIconUrl, submittedBuiltinIcon, link)
+      let submittedFile = submittedIconMode === 'file' ? iconFile : null
+
+      if (import.meta.env.VITE_STORAGE_MODE === 'cloud') {
+        if (submittedFile) {
+          await validateIconFile(submittedFile)
+        } else if (icon?.type === 'url' && /^data:/i.test(icon.url)) {
+          submittedFile = await dataIconFile(icon.url)
+          icon = undefined
+        } else if (icon?.type === 'url' && !isWebUrl(icon.url)) {
+          showError(t('linkEditor.errors.invalidIconUrl'))
+          return
+        }
+      }
+
       const savedLink = await upsertLink({
         id: link?.id,
         categoryId: selectedCategoryId,
@@ -297,12 +302,19 @@ export function useLinkEditorForm({
         url: trimmedUrl,
         note,
         icon,
-        iconFile: submittedIconMode === 'file' ? iconFile : null,
+        iconFile: submittedFile,
       })
       onSavedLink?.(savedLink, link ? 'edit' : 'add')
       onOpenChange(false)
     } catch (saveError) {
-      showError(getEditorErrorMessage(saveError, t('linkEditor.errors.saveFailed')))
+      const message = getEditorErrorMessage(saveError, t('linkEditor.errors.saveFailed'))
+      if (message === 'Invalid icon file') {
+        showError(t('linkEditor.errors.invalidIconFile'))
+      } else if (message === 'Icon file is too large') {
+        showError(t('linkEditor.errors.iconFileTooLarge'))
+      } else {
+        showError(message)
+      }
     } finally {
       setIsSaving(false)
     }
@@ -324,7 +336,7 @@ export function useLinkEditorForm({
     hasCategories,
     iconMode,
     iconUrl,
-    isIconFileInvalid,
+    isIconFileInvalid: Boolean(iconFileErrorKey),
     isSaving,
     name,
     note,
@@ -338,6 +350,17 @@ export function useLinkEditorForm({
     shouldShowCategorySelect,
     sortedCategories,
     url,
+  }
+}
+
+function checkIconFile(file: File) {
+  if (!ACCEPTED_ICON_MIME_TYPES.has(file.type)) {
+    return { canPreview: false, errorKey: 'linkEditor.errors.chooseIconFileType' }
+  }
+
+  return {
+    canPreview: true,
+    errorKey: file.size > MAX_ICON_FILE_SIZE ? 'linkEditor.errors.iconFileTooLarge' : null,
   }
 }
 

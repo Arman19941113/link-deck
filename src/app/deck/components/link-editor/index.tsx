@@ -55,9 +55,7 @@ export function LinkEditor({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <LinkEditorForm
-        key={`${open ? 'open' : 'closed'}-${link?.id ?? 'new'}-${
-          defaultCategoryId ?? 'default'
-        }-${link?.updatedAt ?? ''}-${categories[0]?.id ?? 'none'}`}
+        key={`${open ? 'open' : 'closed'}-${link?.id ?? 'new'}-${defaultCategoryId ?? 'default'}-${link?.updatedAt ?? ''}`}
         link={link}
         defaultCategoryId={defaultCategoryId}
         categories={categories}

@@ -49,7 +49,9 @@
     },
     "errors": {
       "actionFailed": "Action failed. Please try again later.",
-      "iconCleanupFailed": "Icon file cleanup failed: {{message}}",
+      "syncFailed": "Cloud sync failed. Link Deck will retry when you reconnect or reopen the page.",
+      "syncTooLarge": "Your data exceeds the cloud sync limit. Export a backup and reduce the size of your deck.",
+      "syncSignIn": "Sign in to ChatGPT again to resume syncing.",
       "chooseExistingMoveCategory": "Choose an existing category to move links to"
     }
   },
@@ -83,6 +85,8 @@
     },
     "errors": {
       "chooseIconFileType": "Choose a PNG, JPEG, WebP, or SVG icon",
+      "invalidIconFile": "Couldn’t read the icon. Choose a valid PNG, JPEG, WebP, or SVG image.",
+      "invalidIconUrl": "Enter an HTTP, HTTPS, or data URL for the image.",
       "iconFileTooLarge": "Icon files cannot exceed 1024KB",
       "enterLinkUrl": "Enter a link URL",
       "selectCategory": "Select a category",
@@ -132,6 +136,7 @@
       }
     },
     "data": {
+      "syncNotice": "Importing, resetting, or clearing data replaces your cloud copy and syncs to your other devices. Export a backup first.",
       "importBackup": "Import backup",
       "exportBackup": "Export backup",
       "resetDefaults": "Reset to defaults",
@@ -155,8 +160,10 @@
     "confirm": {
       "resetTitle": "Reset to default data?",
       "clearTitle": "Clear all data?",
-      "resetDescription": "This will replace all current links, categories, local icons, and settings with the built-in default data.",
+      "resetDescription": "This will restore the default links, categories, and icons. Your settings will stay the same.",
+      "resetCloudDescription": "This will restore the default links, categories, and icons on all devices. Each device will keep its display preferences.",
       "clearDescription": "This will delete all links, local icons, and custom categories. One default category will remain.",
+      "clearCloudDescription": "This will clear all links, icons, and custom categories across your devices when they sync. One default category will remain.",
       "resetting": "Resetting...",
       "clearing": "Clearing...",
       "deleteCategoryTitle": "Delete \"{{name}}\"?",
@@ -182,7 +189,8 @@
       "selectMoveTarget": "Select the category to move links to",
       "chooseBackupFile": "Choose a Link Deck backup file.",
       "invalidBackupFile": "Invalid backup file.",
-      "importFailed": "Import failed. Check the backup file."
+      "importFailed": "Import failed. Check the backup file.",
+      "writeFailed": "Could not save changes to this browser. Your original data is unchanged. Try again."
     }
   },
   "shortcuts": {

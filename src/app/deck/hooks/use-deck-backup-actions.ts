@@ -2,40 +2,46 @@
 
 import { useCallback } from 'react'
 
-import { getDeckActionErrorMessage } from './deck-action-utils'
-import type { OptimisticDeckCommitter } from './use-deck-mutation-committer'
+import { DeckWriteError, getDeckActionErrorMessage } from './deck-action-utils'
+import type { DeckDataPatch } from './deck-runtime-reducer'
 import type { DeckBackupPayload } from '@/domain/deck/deck-backup'
 import { createDefaultPersistedDeck, createEmptyPersistedDeck } from '@/domain/deck/default-data'
 import type { PersistedAppState } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
+import { normalizeDeckIcons } from '@/services/cloud-icons'
 import { parseDeckBackupPayload } from '@/services/deck-backup'
 import { deckPersistenceService } from '@/services/deck-persistence'
 
-type UseDeckBackupActionsParams = OptimisticDeckCommitter & {
+type UseDeckBackupActionsParams = {
+  applyDeckDataPatch: (patch: DeckDataPatch) => void
+  enqueuePersistence: (persist: () => Promise<void>) => Promise<void>
   onReplaceDeck: () => void
   setError: (error: string | null) => void
 }
 
 /** Creates backup and destructive replacement actions for deck data. */
 export function useDeckBackupActions({
-  commitOptimisticDeckDataPatch,
+  applyDeckDataPatch,
+  enqueuePersistence,
   onReplaceDeck,
   setError,
 }: UseDeckBackupActionsParams) {
-  const replaceDeckOptimistically = useCallback(
-    (deck: PersistedAppState): void => {
-      onReplaceDeck()
-      commitOptimisticDeckDataPatch(
-        {
-          categories: deck.categories,
-          links: deck.links,
-        },
-        async () => {
+  const replaceDeck = useCallback(
+    async (deck: PersistedAppState): Promise<void> => {
+      // Keep the visible deck, startup cache and undo history intact until IndexedDB commits.
+      try {
+        await enqueuePersistence(async () => {
           await deckPersistenceService.replaceDeck(deck)
-        },
-      )
+        })
+      } catch (cause) {
+        throw new DeckWriteError(cause)
+      }
+
+      onReplaceDeck()
+      applyDeckDataPatch({ categories: deck.categories, links: deck.links })
+      setError(null)
     },
-    [commitOptimisticDeckDataPatch, onReplaceDeck],
+    [applyDeckDataPatch, enqueuePersistence, onReplaceDeck, setError],
   )
 
   const exportDeck = useCallback(async (): Promise<DeckBackupPayload> => {
@@ -53,40 +59,20 @@ export function useDeckBackupActions({
 
   const importDeck = useCallback(
     async (json: string): Promise<void> => {
-      try {
-        const importedDeck = await parseDeckBackupPayload(json)
-
-        replaceDeckOptimistically(importedDeck)
-      } catch (importError) {
-        setError(getDeckActionErrorMessage(importError))
-        throw importError
-      }
+      const deck = await parseDeckBackupPayload(json)
+      await replaceDeck(import.meta.env.VITE_STORAGE_MODE === 'cloud' ? await normalizeDeckIcons(deck) : deck)
     },
-    [replaceDeckOptimistically, setError],
+    [replaceDeck],
   )
 
   const resetDeckToDefaults = useCallback(
-    async (language: AppLanguage): Promise<void> => {
-      try {
-        replaceDeckOptimistically(createDefaultPersistedDeck(language))
-      } catch (resetError) {
-        setError(getDeckActionErrorMessage(resetError))
-        throw resetError
-      }
-    },
-    [replaceDeckOptimistically, setError],
+    (language: AppLanguage) => replaceDeck(createDefaultPersistedDeck(language)),
+    [replaceDeck],
   )
 
   const clearDeckData = useCallback(
-    async (language: AppLanguage): Promise<void> => {
-      try {
-        replaceDeckOptimistically(createEmptyPersistedDeck(language))
-      } catch (clearError) {
-        setError(getDeckActionErrorMessage(clearError))
-        throw clearError
-      }
-    },
-    [replaceDeckOptimistically, setError],
+    (language: AppLanguage) => replaceDeck(createEmptyPersistedDeck(language)),
+    [replaceDeck],
   )
 
   return {

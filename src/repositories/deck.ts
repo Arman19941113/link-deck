@@ -1,50 +1,50 @@
 // Deck state repository operations over IndexedDB.
 
 import { createDefaultDeck } from '@/domain/deck/default-data'
-import type { Category, PersistedAppState, SavedLink, StoredIconFile } from '@/domain/deck/types'
+import { assemblePersistedDeck } from '@/domain/deck/persisted-deck'
+import type { PersistedAppState } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
-import { dbPromise, queueClearStores, queuePutRecords } from './schema'
+import { cloudEnabled, dbPromise, queuePutRecords, writeDeckChange, type DeckTransaction } from './schema'
 
-/** Reads the full persisted deck state, seeding default data first when the database is empty. */
+/** Sites checks for a remote deck before seeding examples on a new device. */
 export async function loadDeck(language: AppLanguage): Promise<PersistedAppState> {
-  await seedIfEmpty(language)
+  if (!cloudEnabled) {
+    await seedIfEmpty(language)
+  }
 
   const db = await dbPromise
-  const [categories, links, iconFiles] = await Promise.all([
-    db.getAll('categories'),
-    db.getAll('links'),
-    db.getAll('icons'),
-  ])
-  const records = [...categories, ...links, ...iconFiles]
-
-  return {
-    id: 'local',
-    name: 'Local Deck',
-    categories,
-    links,
-    iconFiles,
-    createdAt: getDeckTimestamp(records, 'createdAt'),
-    updatedAt: getDeckTimestamp(records, 'updatedAt'),
-  }
+  const tx = db.transaction(['categories', 'links', 'icons'])
+  return readDeck(tx)
 }
 
-/** Replaces all persisted deck data in one transaction. */
+export async function readDeck(tx: DeckTransaction<'readonly'>): Promise<PersistedAppState> {
+  const [categories, links, iconFiles] = await Promise.all([
+    tx.objectStore('categories').getAll(),
+    tx.objectStore('links').getAll(),
+    tx.objectStore('icons').getAll(),
+  ])
+  return assemblePersistedDeck(categories, links, iconFiles)
+}
+
+/** Replaces all persisted deck data after an import, reset or clear. */
 export async function replaceDeck(deck: PersistedAppState): Promise<PersistedAppState> {
-  const db = await dbPromise
-  const tx = db.transaction(['categories', 'links', 'icons'], 'readwrite')
-  const categoryStore = tx.objectStore('categories')
-  const linkStore = tx.objectStore('links')
-  const iconStore = tx.objectStore('icons')
+  await writeDeckChange(tx => writeDeck(tx, deck))
+  return deck
+}
+
+export async function writeDeck(tx: DeckTransaction, deck: PersistedAppState): Promise<void> {
+  const categories = tx.objectStore('categories')
+  const links = tx.objectStore('links')
+  const icons = tx.objectStore('icons')
 
   await Promise.all([
-    ...queueClearStores([categoryStore, linkStore, iconStore]),
-    ...queuePutRecords(categoryStore, deck.categories),
-    ...queuePutRecords(linkStore, deck.links),
-    ...queuePutRecords(iconStore, deck.iconFiles),
-    tx.done,
+    categories.clear(),
+    links.clear(),
+    icons.clear(),
+    ...queuePutRecords(categories, deck.categories),
+    ...queuePutRecords(links, deck.links),
+    ...queuePutRecords(icons, deck.iconFiles),
   ])
-
-  return deck
 }
 
 /** Writes default categories and links only before the deck has been initialized. */
@@ -67,22 +67,4 @@ async function seedIfEmpty(language: AppLanguage): Promise<void> {
     ...queuePutRecords(linkStore, deck.links),
     tx.done,
   ])
-}
-
-/** Derives stable deck metadata timestamps from persisted records. */
-function getDeckTimestamp(
-  records: Array<Pick<Category | SavedLink | StoredIconFile, 'createdAt'> & { updatedAt?: string }>,
-  type: 'createdAt' | 'updatedAt',
-): string {
-  const timestamps = records
-    .flatMap(record => (type === 'createdAt' ? [record.createdAt] : [record.updatedAt, record.createdAt]))
-    .filter((value): value is string => Boolean(value))
-    .map(value => Date.parse(value))
-    .filter(timestamp => Number.isFinite(timestamp))
-
-  if (!timestamps.length) {
-    return new Date().toISOString()
-  }
-
-  return new Date(type === 'createdAt' ? Math.min(...timestamps) : Math.max(...timestamps)).toISOString()
 }

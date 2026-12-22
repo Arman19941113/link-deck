@@ -42,6 +42,7 @@ export function DestructiveDataActionConfirmDialog({
   pendingDestructiveDataAction,
 }: DestructiveDataActionConfirmDialogProps) {
   const { t } = useTranslation()
+  const isCloud = import.meta.env.VITE_STORAGE_MODE === 'cloud'
 
   return (
     <AlertDialog open={pendingDestructiveDataAction !== null} onOpenChange={onOpenChange}>
@@ -54,8 +55,8 @@ export function DestructiveDataActionConfirmDialog({
           </AlertDialogTitle>
           <AlertDialogDescription className="text-sm text-muted-foreground">
             {pendingDestructiveDataAction === 'reset'
-              ? t('settings.confirm.resetDescription')
-              : t('settings.confirm.clearDescription')}
+              ? t(isCloud ? 'settings.confirm.resetCloudDescription' : 'settings.confirm.resetDescription')
+              : t(isCloud ? 'settings.confirm.clearCloudDescription' : 'settings.confirm.clearDescription')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="gap-2">

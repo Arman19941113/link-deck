@@ -182,6 +182,21 @@ export function AppShell() {
     }
   }
 
+  // A new browser must distinguish an empty cloud deck from a failed first read before editing.
+  if (import.meta.env.VITE_STORAGE_MODE === 'cloud' && !initialized) {
+    return (
+      <main className="app-surface-root flex min-h-svh items-center justify-center gap-3 text-sm text-muted-foreground">
+        {error ? (
+          <button className="cursor-pointer underline underline-offset-4" onClick={() => window.location.reload()}>
+            {t('app.pwa.refresh')}
+          </button>
+        ) : (
+          <span role="status">{t('app.name')}</span>
+        )}
+      </main>
+    )
+  }
+
   return (
     <main className="app-surface-root min-h-svh text-foreground">
       <DeckContainer

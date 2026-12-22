@@ -65,6 +65,20 @@ describe('deck backup payloads', () => {
     )
   })
 
+  it('reports duplicate link and icon IDs before missing references or icon decoding', async () => {
+    const backup = await createDeckBackupPayload(deckDocument(), blobCodec)
+    const { links, iconFiles } = backup.deck
+    links[0].categoryId = 'missing'
+    links.push(links[0])
+    iconFiles.push(iconFiles[0])
+
+    const parse = () => parseDeckBackupPayload(JSON.stringify(backup), blobCodec)
+    await expect(parse()).rejects.toThrow('Import file contains duplicate links')
+    links.pop()
+    await expect(parse()).rejects.toThrow('Import file contains duplicate icon files')
+    expect(blobCodec.decodeDataUrl).not.toHaveBeenCalled()
+  })
+
   it('rejects duplicate categories, missing category references, and missing icon files', async () => {
     const duplicateCategories = backupJson({
       categories: [category('default', 'Default', 1), category('default', 'Default Copy', 2)],
