@@ -31,6 +31,11 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 - Across devices, the last accepted full snapshot wins. Update the deck and `sync_clients` atomically in D1 to ignore duplicate or older sequences from the same client. Keep D1 migrations in `drizzle/`.
 - Cloud snapshots contain categories, links, manual order, and icon metadata. Convert inline image URLs to file icons and store the bytes in R2. Portable JSON backups still embed the files.
 
+## Sites publishing
+
+- Before every Sites release, fetch the latest `main` from GitHub and sync the separate Sites checkout to that revision, including changes to application code, dependencies, build scripts, and migrations.
+- Preserve the Sites-specific build configuration and `.openai/hosting.json`, including the project ID, D1 `DB` and R2 `BUCKET` bindings. Verify the synced checkout against the fetched revision before building and publishing from it.
+
 ## UI and i18n
 
 - Reuse existing components, Tailwind classes, and CSS variables before adding new abstractions or CSS layer rules.
