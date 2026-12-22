@@ -1,3 +1,4 @@
+import { siteSignInPath } from './site-sign-in'
 import { readLocalStorageJsonOrString, writeLocalStorageJson } from './local-storage'
 
 const OFFLINE_USER = 'link-deck.offline-user'
@@ -37,6 +38,8 @@ async function resolveSiteUser(): Promise<string> {
   }
   if (!response.ok) {
     if (isSessionRejected(response)) writeLocalStorageJson(OFFLINE_USER, null)
+    // The service worker can serve a cached entry without reaching the Sites Worker.
+    if (response.status === 401) window.location.replace(siteSignInPath(window.location))
     return ''
   }
   const data = await response.json().catch(() => null)

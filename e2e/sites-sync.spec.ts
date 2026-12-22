@@ -39,6 +39,22 @@ const test = base.extend<{ site: string }>({
   },
 })
 
+test('redirects anonymous page visits to Sites sign-in but keeps APIs and assets protected', async ({
+  request,
+  site,
+}) => {
+  const options = { headers: { 'oai-authenticated-user-id': '' }, maxRedirects: 0 }
+  for (const path of ['/', '/index.html?q=one%20two&return_to=https://example.org']) {
+    const response = await request.get(site + path, options)
+    expect(response.status()).toBe(302)
+    expect(response.headers().location).toBe('/signin-with-chatgpt?return_to=' + encodeURIComponent(path))
+    expect(response.headers()['cache-control']).toBe('no-store')
+  }
+  for (const path of ['/api/session', '/api/deck', '/sw.js']) {
+    expect((await request.get(site + path, options)).status()).toBe(401)
+  }
+})
+
 test('syncs a data URL as a file after 10 seconds and restores it in another browser', async ({
   browser,
   page,
@@ -156,8 +172,10 @@ test('a cached shell opens only the current account at both entry points and off
 test('a rejected session cannot load a previous snapshot through the cached index', async ({ page, context, site }) => {
   await openCachedSite(page, site)
   await context.route('**/api/session', route => route.fulfill({ status: 401 }))
+  const signIn = site + '/signin-with-chatgpt?return_to=%2Findex.html'
+  await context.route(signIn, route => route.fulfill({ contentType: 'text/html', body: 'Sign in' }))
   await page.goto(site + '/index.html')
-  await expect(page.getByText(/Sign in to ChatGPT/)).toBeVisible()
+  await expect(page).toHaveURL(signIn)
   await expect(page.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
   await context.unroute('**/api/session')
   await context.setOffline(true)

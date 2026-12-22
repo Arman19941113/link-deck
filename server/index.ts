@@ -1,14 +1,24 @@
+import { siteSignInPath } from '../src/lib/site-sign-in'
 import { handleApi, type ApiEnv } from './api'
 
 declare const __SITE_ASSETS__: Record<string, [string, string, boolean]>
 
 export default {
   async fetch(request: Request, env: ApiEnv): Promise<Response> {
-    const { pathname } = new URL(request.url)
+    const url = new URL(request.url)
+    const { pathname } = url
     if (pathname.startsWith('/api/')) return handleApi(request, env)
 
     const user = request.headers.get('oai-authenticated-user-id')
-    if (!user) return new Response(null, { status: 401 })
+    if (!user) {
+      if ((pathname === '/' || pathname === '/index.html') && (request.method === 'GET' || request.method === 'HEAD')) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: siteSignInPath(url), 'Cache-Control': 'no-store' },
+        })
+      }
+      return new Response(null, { status: 401 })
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 })
 
     const path = pathname === '/' ? '/index.html' : pathname
