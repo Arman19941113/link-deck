@@ -1,9 +1,28 @@
-import { isCloudDeck, matchesIconType, MAX_CLOUD_DECK_BYTES, type CloudDeck } from '../src/domain/deck/cloud-deck'
+import {
+  isCloudDeck,
+  isCloudIconFile,
+  matchesIconType,
+  MAX_CLOUD_DECK_BYTES,
+  type CloudDeck,
+  type CloudIconFile,
+} from '../src/domain/deck/cloud-deck'
+import { applyDeckChanges, createInitialCloudDeck, planDeckEdit } from '../src/domain/deck/deck-edit'
+import { DeckError, type DeckErrorCode } from '../src/domain/deck/deck-error'
+import { isAppLanguage } from '../src/domain/settings/language'
+import { findIcon, readDeck, readEditRecords, replaceDeck, saveChanges } from './deck-store'
+import { parseEdit } from './edits'
 import { isRecord } from '../src/domain/deck/deck-guards'
 import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '../src/domain/deck/link-icons'
 
+const errorStatus: Partial<Record<DeckErrorCode, number>> = {
+  syncFailed: 503,
+  deckChanged: 409,
+  categoryNotFound: 404,
+  linkNotFound: 404,
+}
+
 interface Statement {
-  bind(...params: (string | number)[]): Statement
+  bind(...params: (string | number | null)[]): Statement
   first<T>(): Promise<T | null>
 }
 
@@ -33,8 +52,10 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
     const response = await routeRequest(request, env)
     response.headers.set('Cache-Control', 'private, no-store')
     return response
-  } catch {
-    return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    const code = error instanceof DeckError ? error.code : 'syncFailed'
+    const status = errorStatus[code] ?? 422
+    return Response.json({ error: code }, { status, headers: { 'Cache-Control': 'private, no-store' } })
   }
 }
 
@@ -48,114 +69,105 @@ async function routeRequest(request: Request, env: ApiEnv): Promise<Response> {
   if ((expectedUser !== null && expectedUser !== userId) || (origin && origin !== url.origin)) {
     return new Response(null, { status: 403 })
   }
-  if (request.method !== 'GET' && request.method !== 'PUT') return new Response(null, { status: 405 })
+  const method = request.method
+  const unsupported = new Response(null, { status: 405 })
+  if (url.pathname === '/api/session') return method === 'GET' ? Response.json({ userId }) : unsupported
 
-  if (url.pathname === '/api/session') {
-    return request.method === 'GET' ? Response.json({ userId }) : new Response(null, { status: 405 })
+  const hash = /^\/api\/icons\/([a-f0-9]{64})$/.exec(url.pathname)?.[1]
+  if (hash) {
+    if (method === 'GET') return readIcon(env, userId, hash)
+    if (method === 'PUT') return writeIcon(request, env.BUCKET, userId, hash)
+    return unsupported
   }
 
   if (url.pathname === '/api/deck') {
-    return request.method === 'GET'
-      ? readDeck(env.DB, userId, url.searchParams.get('revision'))
-      : writeDeck(request, env, userId)
+    if (method === 'GET') return readDeck(env.DB, userId, url.searchParams.get('revision'))
+    if (method !== 'PUT') return unsupported
+    const input = await readJson(request)
+    if (input instanceof Response) return input
+    return replace(input, env, userId)
+  }
+  if (!/^\/api\/(links|categories)(\/|$)/.test(url.pathname)) return new Response(null, { status: 404 })
+  if (method !== 'POST' && method !== 'PATCH' && method !== 'DELETE') return unsupported
+  const input = method === 'DELETE' ? {} : await readJson(request)
+  if (input instanceof Response) return input
+  const { iconFile, ...fields } = input
+  const edit = parseEdit(url, method, fields)
+  if (!edit || (iconFile !== undefined && !isCloudIconFile(iconFile))) return new Response(null, { status: 400 })
+
+  const records = await readEditRecords(env.DB, userId, edit)
+  let seed: CloudDeck | undefined
+  if (!records.revision) {
+    const language = url.searchParams.get('seedLanguage')
+    if (!isAppLanguage(language)) throw new DeckError('deckChanged')
+    seed = createInitialCloudDeck(language)
+  }
+  const changes = planDeckEdit(seed ?? records, edit, new Date().toISOString())
+  const icon =
+    edit.kind === 'addLink' || edit.kind === 'editLink'
+      ? edit.fields.icon
+      : edit.kind === 'restoreLink'
+        ? edit.link.icon
+        : undefined
+  if (iconFile && (icon?.type !== 'file' || icon.fileId !== iconFile.id)) return new Response(null, { status: 400 })
+  if (icon?.type === 'file') {
+    const existing = await findIcon(env.DB, userId, icon.fileId)
+    if (existing) {
+      if (iconFile && iconFile.sha256 !== existing.sha256) throw new DeckError('deckChanged')
+    } else {
+      if (!iconFile) throw new DeckError('missingCloudIcon')
+      await checkFiles(env.BUCKET, userId, [iconFile])
+      changes.iconFiles = [iconFile]
+    }
   }
 
-  const hash = /^\/api\/icons\/([a-f0-9]{64})$/.exec(url.pathname)?.[1]
-  if (!hash) return new Response(null, { status: 404 })
-  return request.method === 'GET' ? readIcon(env, userId, hash) : writeIcon(request, env.BUCKET, userId, hash)
+  if (seed) return Response.json(await replaceDeck(env.DB, userId, applyDeckChanges(seed, changes), true))
+  return Response.json(await saveChanges(env.DB, userId, records.revision, edit, changes, records.links))
 }
 
-async function readDeck(db: ApiEnv['DB'], userId: string, revision: string | null): Promise<Response> {
-  const row = await db
-    .prepare(`
-    SELECT revision, CASE WHEN revision != ? THEN payload_json END AS payload
-    FROM decks WHERE user_id = ?
-  `)
-    .bind(revision ?? '', userId)
-    .first<{ revision: number; payload: string | null }>()
-  if (!row) return Response.json({ revision: 0, deck: null })
-  if (row.payload === null) return new Response(null, { status: 304 })
-  return Response.json({ revision: row.revision, deck: JSON.parse(row.payload) })
+async function replace(input: Record<string, unknown>, env: ApiEnv, userId: string) {
+  let deck: CloudDeck
+  if (input.action === 'import' && isCloudDeck(input.deck)) {
+    deck = input.deck
+    if (new TextEncoder().encode(JSON.stringify(deck)).length > MAX_CLOUD_DECK_BYTES) {
+      return new Response(null, { status: 413 })
+    }
+    await checkFiles(env.BUCKET, userId, deck.iconFiles)
+  } else if ((input.action === 'clear' || input.action === 'reset') && isAppLanguage(input.language)) {
+    deck = createInitialCloudDeck(input.language, input.action)
+  } else {
+    return new Response(null, { status: 400 })
+  }
+  return Response.json(await replaceDeck(env.DB, userId, deck))
 }
 
-async function writeDeck(request: Request, env: ApiEnv, userId: string): Promise<Response> {
+async function readJson(request: Request): Promise<Record<string, unknown> | Response> {
   if (contentType(request) !== 'application/json') return new Response(null, { status: 415 })
-  // Leave room for the transport envelope, which isn't stored in D1.
   const body = await readBody(request, MAX_CLOUD_DECK_BYTES + 1024)
   if (!body) return new Response(null, { status: 413 })
-  let input: unknown
   try {
-    input = JSON.parse(new TextDecoder().decode(body))
+    const input: unknown = JSON.parse(new TextDecoder().decode(body))
+    if (isRecord(input)) return input
   } catch {
     return new Response(null, { status: 400 })
   }
-
-  if (!isRecord(input)) return new Response(null, { status: 400 })
-  const { clientId, seq, deck } = input
-  if (
-    typeof clientId !== 'string' ||
-    !clientId.trim() ||
-    clientId.length > 128 ||
-    typeof seq !== 'number' ||
-    !Number.isSafeInteger(seq) ||
-    seq < 1 ||
-    !isCloudDeck(deck)
-  ) {
-    return new Response(null, { status: 400 })
-  }
-  const payload = JSON.stringify(deck)
-  if (new TextEncoder().encode(payload).byteLength > MAX_CLOUD_DECK_BYTES) return new Response(null, { status: 413 })
-  const missing = await missingIcons(env.BUCKET, userId, deck)
-  if (!missing) return new Response(null, { status: 400 })
-  if (missing.length) return Response.json({ missing }, { status: 422 })
-
-  // Keep the sequence check inside the same D1 transaction as both writes. A retry can
-  // arrive after another device has already replaced the user's entire snapshot.
-  const db = env.DB
-  const [saved, , current] = await db.batch([
-    db
-      .prepare(`
-      INSERT INTO decks (user_id, revision, payload_json, committed_at)
-      SELECT ?, 1, ?, ?
-      WHERE NOT EXISTS (
-        SELECT 1 FROM sync_clients WHERE user_id = ? AND client_id = ? AND last_seq >= ?
-      )
-      ON CONFLICT(user_id) DO UPDATE SET
-        revision = decks.revision + 1, payload_json = excluded.payload_json, committed_at = excluded.committed_at
-      RETURNING revision
-    `)
-      .bind(userId, payload, new Date().toISOString(), userId, clientId, seq),
-    db
-      .prepare(`
-      INSERT INTO sync_clients (user_id, client_id, last_seq) VALUES (?, ?, ?)
-      ON CONFLICT(user_id, client_id) DO UPDATE SET last_seq = excluded.last_seq
-      WHERE excluded.last_seq > sync_clients.last_seq
-    `)
-      .bind(userId, clientId, seq),
-    db.prepare('SELECT revision FROM decks WHERE user_id = ?').bind(userId),
-  ])
-  return Response.json({ revision: current.results[0].revision, applied: saved.results.length > 0 })
+  return new Response(null, { status: 400 })
 }
 
-async function missingIcons(bucket: ApiEnv['BUCKET'], userId: string, deck: CloudDeck): Promise<string[] | null> {
-  const hashes = [...new Set(deck.iconFiles.map(file => file.sha256))]
-  const files = new Map(
+async function checkFiles(bucket: ApiEnv['BUCKET'], userId: string, files: CloudIconFile[]) {
+  const hashes = [...new Set(files.map(file => file.sha256))]
+  const objects = new Map(
     await Promise.all(hashes.map(async hash => [hash, await bucket.head(iconKey(userId, hash))] as const)),
   )
-  const missing = new Set<string>()
-  for (const { sha256, size, mimeType } of deck.iconFiles) {
-    const object = files.get(sha256)
-    if (!object) missing.add(sha256)
-    else if (object.size !== size || object.httpMetadata?.contentType !== mimeType) return null
+  for (const { sha256, size, mimeType } of files) {
+    const object = objects.get(sha256)
+    if (!object) throw new DeckError('missingCloudIcon')
+    if (object.size !== size || object.httpMetadata?.contentType !== mimeType) throw new DeckError('invalidIconFile')
   }
-  return [...missing]
 }
 
 async function readIcon(env: ApiEnv, userId: string, hash: string): Promise<Response> {
-  const file = await env.DB.prepare(`
-    SELECT 1 FROM decks, json_each(decks.payload_json, '$.iconFiles') AS file
-    WHERE decks.user_id = ? AND json_extract(file.value, '$.sha256') = ? LIMIT 1
-  `)
+  const file = await env.DB.prepare('SELECT 1 FROM icon_files WHERE user_id = ? AND sha256 = ? LIMIT 1')
     .bind(userId, hash)
     .first()
   if (!file) return new Response(null, { status: 404 })

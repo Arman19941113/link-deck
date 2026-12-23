@@ -1,5 +1,44 @@
 import { expect, test } from '@playwright/test'
 
+test('edits, clears and restores a backup offline without calling Sites', async ({ page, context }) => {
+  const apiCalls: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) apiCalls.push(request.url())
+  })
+  await page.goto('/')
+  const github = page.getByRole('link', { name: 'Open GitHub' })
+  const notion = page.getByRole('link', { name: 'Open Notion' })
+  await expect(github).toBeVisible()
+  await context.setOffline(true)
+  await github.press('Control+Shift+Backspace')
+  await expect(page.getByText('Deleted "GitHub"')).toBeVisible()
+
+  const openData = async () => {
+    await page.getByRole('button', { name: 'Open settings' }).click()
+    await page.getByRole('button', { name: 'Data', exact: true }).click()
+  }
+  await openData()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const backup = await (await download).path()
+  await page.getByRole('button', { name: 'Clear data' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Clear data' }).click()
+  await expect(page.getByText('Data cleared.', { exact: true })).toBeVisible()
+  await expect(notion).toHaveCount(0)
+  await openData()
+  await page.locator('input[type="file"]').setInputFiles(backup)
+  await expect(page.getByText('Backup imported.')).toBeVisible()
+  await expect(notion).toBeVisible()
+  await expect(github).toHaveCount(0)
+
+  await context.setOffline(false)
+  await page.reload()
+  await expect(notion).toBeVisible()
+  await expect(github).toHaveCount(0)
+  expect(await page.evaluate(() => indexedDB.databases())).toContainEqual({ name: 'link-deck', version: 2 })
+  expect(apiCalls).toEqual([])
+})
+
 test('loads the default deck and finds a newly saved link after reload', async ({ page }) => {
   const errors: string[] = []
 

@@ -27,6 +27,7 @@ export function moveLinkWithReorderedSiblings(
   activeId: string,
   targetCategoryId: string,
   targetIndex: number,
+  now = new Date().toISOString(),
 ): SavedLink[] {
   const activeLink = links.find(link => link.id === activeId)
 
@@ -34,7 +35,6 @@ export function moveLinkWithReorderedSiblings(
     return links
   }
 
-  const now = new Date().toISOString()
   const sourceCategoryId = activeLink.categoryId
   const movedLink: SavedLink = {
     ...activeLink,

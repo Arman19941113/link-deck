@@ -2,7 +2,7 @@
 
 import { DeckError } from './deck-error'
 import { normalizeRequiredName } from './deck-validation'
-import type { Category, SavedLink } from '@/domain/deck/types'
+import type { Category, SavedLink } from './types'
 
 export const DEFAULT_CATEGORY_ID = 'default'
 const DEFAULT_CATEGORY_NAME = 'Default'

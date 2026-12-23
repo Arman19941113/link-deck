@@ -11,7 +11,7 @@ type DeletedLink = {
   iconFile: StoredIconFile | undefined
 }
 
-/** Keep the saved links and their file references in the same upload batch. */
+/** Keep the saved links and their file references in the same transaction. */
 export async function saveLinks(
   links: SavedLink[],
   iconFile?: StoredIconFile | null,

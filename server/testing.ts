@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import type { ApiEnv } from './api'
 
 /** Runs the production migration and queries on isolated SQLite for API and browser tests. */
-export function createApiTestEnv(): ApiEnv & { sqlite: DatabaseSync } {
-  const sqlite = new DatabaseSync(':memory:')
-  sqlite.exec(readFileSync('drizzle/0000_link_deck.sql', 'utf8'))
+export function createApiTestEnv(sqlite = createDatabase()): ApiEnv & { sqlite: DatabaseSync } {
   const objects = new Map<string, { bytes: ArrayBuffer; contentType: string }>()
 
   return {
@@ -13,7 +11,7 @@ export function createApiTestEnv(): ApiEnv & { sqlite: DatabaseSync } {
     DB: {
       prepare(sql) {
         const statement = sqlite.prepare(sql)
-        let args: (string | number)[] = []
+        let args: (string | number | null)[] = []
         return {
           bind(...values) {
             args = values
@@ -52,5 +50,27 @@ export function createApiTestEnv(): ApiEnv & { sqlite: DatabaseSync } {
         if (!objects.has(key)) objects.set(key, { bytes, contentType: options.httpMetadata.contentType })
       },
     },
+  }
+}
+
+function createDatabase() {
+  const sqlite = new DatabaseSync(':memory:')
+  for (const file of readdirSync('drizzle')
+    .filter(name => name.endsWith('.sql'))
+    .sort()) {
+    applyMigration(sqlite, file)
+  }
+  return sqlite
+}
+
+export function applyMigration(sqlite: DatabaseSync, file: string) {
+  sqlite.exec('PRAGMA foreign_keys = ON')
+  sqlite.exec('BEGIN')
+  try {
+    sqlite.exec(readFileSync('drizzle/' + file, 'utf8'))
+    sqlite.exec('COMMIT')
+  } catch (error) {
+    sqlite.exec('ROLLBACK')
+    throw error
   }
 }

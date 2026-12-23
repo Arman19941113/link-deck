@@ -36,6 +36,7 @@ export function AppShell() {
     sortMode,
     query,
     initialized,
+    saving,
     error,
     filteredSections,
     setDisplaySize,
@@ -128,10 +129,10 @@ export function AppShell() {
   }, [])
 
   useEffect(() => {
-    if (error) {
-      toast.error(error || t('deck.errors.actionFailed'), { id: 'deck-error' })
+    if (error && (!__CLOUD_ENABLED__ || initialized)) {
+      toast.error(error, { id: 'deck-error' })
     }
-  }, [error, t])
+  }, [error, initialized])
 
   /** Opens a blank form for adding a link from the global action. */
   function handleCreateLink(): void {
@@ -187,9 +188,12 @@ export function AppShell() {
     return (
       <main className="app-surface-root flex min-h-svh items-center justify-center gap-3 text-sm text-muted-foreground">
         {error ? (
-          <button className="cursor-pointer underline underline-offset-4" onClick={() => window.location.reload()}>
-            {t('app.pwa.refresh')}
-          </button>
+          <>
+            <span role="alert">{error}</span>
+            <button className="cursor-pointer underline underline-offset-4" onClick={() => window.location.reload()}>
+              {t('app.pwa.refresh')}
+            </button>
+          </>
         ) : (
           <span role="status">{t('app.name')}</span>
         )}
@@ -199,6 +203,11 @@ export function AppShell() {
 
   return (
     <main className="app-surface-root min-h-svh text-foreground">
+      {saving && (
+        <span role="status" className="pointer-events-none fixed right-5 bottom-4 text-xs text-muted-foreground">
+          {t('deck.saving')}
+        </span>
+      )}
       <DeckContainer
         categories={categories}
         links={links}

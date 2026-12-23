@@ -2,11 +2,11 @@
 
 import { isIconReferenced } from '@/domain/deck/link-icons'
 import type { StoredIconFile } from '@/domain/deck/types'
-import { dbPromise, type DeckTransaction } from './schema'
+import { getDatabase, type DeckTransaction } from './schema'
 
 /** Reads a saved local icon file by id. */
 export async function getIconFile(id: string): Promise<StoredIconFile | undefined> {
-  const db = await dbPromise
+  const db = await getDatabase()
 
   return db.get('icons', id)
 }

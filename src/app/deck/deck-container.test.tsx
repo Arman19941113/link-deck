@@ -173,6 +173,17 @@ describe('DeckContainer', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: '打开 Notion' })).toHaveFocus())
   })
 
+  it('keeps an explicit focus change made before the delete fallback runs', async () => {
+    renderDeck()
+    const github = screen.getByRole('link', { name: '打开 GitHub' })
+    const search = screen.getByRole('searchbox')
+    github.focus()
+    fireEvent.keyDown(github, { key: 'Backspace', ctrlKey: true, shiftKey: true })
+    search.focus()
+    await new Promise(requestAnimationFrame)
+    expect(search).toHaveFocus()
+  })
+
   it('renders the empty deck state after initialization when there are no sections', () => {
     renderDeck({
       categories: [],

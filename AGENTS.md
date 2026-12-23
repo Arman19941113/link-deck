@@ -5,7 +5,7 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 ## Product
 
 - Link Deck is a local-first browser start page for saving, grouping, searching, and opening frequently used links.
-- Keep the default build and GitHub Pages fully local and usable without an account. Only the [private Sites build](README.md#private-sites-build) syncs deck data. Keep `localStorage` preferences and caches on the device in both builds.
+- Keep the default build and GitHub Pages fully local and usable without an account. Only the [private Sites build](README.md#private-sites-build) stores deck data online. Keep `localStorage` preferences and caches on the device in both builds.
 - Optimize for quiet, fast daily desktop use. The app intentionally has a `64rem` minimum body width; do not replace this with a broad mobile-first rewrite unless requested.
 
 ## Architecture
@@ -17,19 +17,20 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 
 ## Persistence
 
-- For IndexedDB schema changes, update `DATABASE_VERSION` and upgrade logic in `src/repositories/schema.ts` for each affected build. The two builds use separate databases and versions.
+- For IndexedDB schema changes, update `DATABASE_VERSION` and upgrade logic in `src/repositories/schema.ts` for the local build. Sites does not use IndexedDB.
 - Preserve `createdAt`, `updatedAt`, and `order` semantics for links, categories, and icons.
 - Category deletion, link moves, and reorder operations must keep references valid and avoid orphaned links.
 - Import/export changes must account for defaults, existing browser data, stored icon files, and portable backup payloads. Export should exclude transient UI/runtime state.
-- For import, reset, and clear, wait for the IndexedDB transaction to commit before replacing visible data, clearing undo history, or reporting success. Cloud upload happens separately.
+- For import, reset, and clear, wait for the IndexedDB or D1 transaction to commit before replacing visible data, clearing undo history, or reporting success.
 
-## Private Sites sync
+## Private Sites data
 
-- The Worker in `server/` trusts only the identity verified by Sites. Scope IndexedDB, startup snapshots, D1 rows, and R2 objects to that account. Keep the cached app shell account-neutral.
-- On a new device, seed examples only after the server confirms there is no deck. A failed read or an intentionally cleared deck must never trigger seeding.
-- Commit local edits and their upload sequence together. Debounce uploads for 10 seconds, try to flush on page exit, and retry unacknowledged edits on the next visit.
-- Across devices, the last accepted full snapshot wins. Update the deck and `sync_clients` atomically in D1 to ignore duplicate or older sequences from the same client. Keep D1 migrations in `drizzle/`.
-- Cloud snapshots contain categories, links, manual order, and icon metadata. Convert inline image URLs to file icons and store the bytes in R2. Portable JSON backups still embed the files.
+- The Worker in `server/` trusts only the identity verified by Sites. Scope TanStack Query keys, D1 rows, and R2 objects to that account. Keep the cached app shell account-neutral.
+- Sites requires an online session. Never fall back to a local deck, cache deck data on disk, or replay writes after going offline.
+- Show examples only after the server confirms there is no deck. Apply the first edit and seed together. A failed read or an intentionally cleared deck must never trigger seeding.
+- Read the full list with a revision check. Submit each edit through its own API, committing related row changes and the new revision in one D1 batch. Merge the response into the confirmed query data and keep pending edits separate. Re-read if a revision is skipped.
+- Keep D1 migrations in `drizzle/` schema-only. On the first upgrade from snapshots, pause writes, apply 0001, then run the [backfill](scripts/backfill-sites.sql) once in a single D1 batch. Confirm that `PRAGMA foreign_key_check` and the [migration check](scripts/verify-sites-migration.sql) both return zero rows before resuming writes. Clean up legacy snapshots in a later release.
+- D1 stores categories, links, manual order, and icon metadata. Convert inline image URLs to file icons and store bytes in R2. Load files on demand and embed them in portable JSON backups.
 
 ## Sites publishing
 

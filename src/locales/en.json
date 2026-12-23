@@ -51,11 +51,14 @@
       "actionFailed": "Action failed. Please try again later.",
       "categoryNotFound": "Category not found.",
       "linkNotFound": "Link not found.",
-      "syncFailed": "Cloud sync failed. Link Deck will retry when you reconnect or reopen the page.",
-      "syncTooLarge": "Your data exceeds the cloud sync limit. Export a backup and reduce the size of your deck.",
-      "syncSignIn": "Sign in to ChatGPT again to resume syncing.",
-      "chooseExistingMoveCategory": "Choose an existing category to move links to"
-    }
+      "syncFailed": "Could not confirm changes with the server. Check your connection and refresh.",
+      "syncTooLarge": "This request is too large. Reduce the size of the data and try again.",
+      "syncSignIn": "Sign in to ChatGPT again to open your links.",
+      "chooseExistingMoveCategory": "Choose an existing category to move links to",
+      "network": "Connect to the internet to open Link Deck.",
+      "deckChanged": "Your links have changed. Check the latest list and try again."
+    },
+    "saving": "Saving…"
   },
   "linkEditor": {
     "addTitle": "Add link",
@@ -140,7 +143,7 @@
       }
     },
     "data": {
-      "syncNotice": "Importing, resetting, or clearing data replaces your cloud copy and syncs to your other devices. Export a backup first.",
+      "syncNotice": "Importing, resetting, or clearing data replaces your online links on all devices. Export a backup first.",
       "importBackup": "Import backup",
       "exportBackup": "Export backup",
       "resetDefaults": "Reset to defaults",
@@ -167,7 +170,7 @@
       "resetDescription": "This will restore the default links, categories, and icons. Your settings will stay the same.",
       "resetCloudDescription": "This will restore the default links, categories, and icons on all devices. Each device will keep its display preferences.",
       "clearDescription": "This will delete all links, local icons, and custom categories. One default category will remain.",
-      "clearCloudDescription": "This will clear all links, icons, and custom categories across your devices when they sync. One default category will remain.",
+      "clearCloudDescription": "This will clear all links, icons, and custom categories from your account. One default category will remain.",
       "resetting": "Resetting...",
       "clearing": "Clearing...",
       "deleteCategoryTitle": "Delete \"{{name}}\"?",

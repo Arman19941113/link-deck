@@ -1,5 +1,12 @@
 import { DeckError } from '@/domain/deck/deck-error'
-import { isCloudDeck, isWebUrl, matchesIconType, MAX_CLOUD_DECK_BYTES, type CloudDeck } from '@/domain/deck/cloud-deck'
+import {
+  isCloudDeck,
+  isWebUrl,
+  matchesIconType,
+  MAX_CLOUD_DECK_BYTES,
+  type CloudDeck,
+  type CloudIconFile,
+} from '@/domain/deck/cloud-deck'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
 import { createFileIcon, createStoredIconFile, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
 import { assemblePersistedDeck } from '@/domain/deck/persisted-deck'
@@ -22,12 +29,7 @@ export async function prepareLinkIcon(icon: SavedLinkIcon | undefined, iconFile:
 }
 
 export async function toCloudDeck(deck: PersistedAppState): Promise<CloudDeck> {
-  const iconFiles = await Promise.all(
-    deck.iconFiles.map(async ({ id, name, mimeType, size, createdAt, blob }) => {
-      if (blob.size !== size) throw new DeckError('invalidIconFile')
-      return { id, name, mimeType, size, createdAt, sha256: await iconDigest(blob, mimeType) }
-    }),
-  )
+  const iconFiles = await Promise.all(deck.iconFiles.map(toCloudIcon))
   const snapshot: CloudDeck = { schemaVersion: 1, categories: deck.categories, links: deck.links, iconFiles }
   if (!isCloudDeck(snapshot)) throw new DeckError('invalidCloudDeck')
   if (new TextEncoder().encode(JSON.stringify(snapshot)).byteLength > MAX_CLOUD_DECK_BYTES) {
@@ -36,31 +38,39 @@ export async function toCloudDeck(deck: PersistedAppState): Promise<CloudDeck> {
   return snapshot
 }
 
+export async function toCloudIcon({
+  id,
+  name,
+  mimeType,
+  size,
+  createdAt,
+  blob,
+}: StoredIconFile): Promise<CloudIconFile> {
+  if (blob.size !== size) throw new DeckError('invalidIconFile')
+  return { id, name, mimeType, size, createdAt, sha256: await iconDigest(blob, mimeType) }
+}
+
+export async function verifiedBlob(blob: Blob, { sha256, mimeType, size }: CloudIconFile): Promise<Blob> {
+  if (blob.size !== size || (await iconDigest(blob, mimeType)) !== sha256) throw new DeckError('invalidIconFile')
+  // R2 serves opaque bytes. The file metadata supplies the validated image type.
+  return blob.slice(0, blob.size, mimeType)
+}
+
 export async function fromCloudDeck(
   deck: CloudDeck,
-  loadFile: (sha256: string) => Promise<Blob>,
-  localFiles: StoredIconFile[] = [],
+  loadFile: (file: CloudIconFile) => Promise<Blob>,
 ): Promise<PersistedAppState> {
   if (!isCloudDeck(deck)) throw new DeckError('invalidCloudDeck')
-  const pending = new Map(deck.iconFiles.map(file => [file.sha256, file]))
+  const unique = new Map(deck.iconFiles.map(file => [file.sha256, file]))
   const blobs = new Map<string, Blob>()
-  for (const { blob, mimeType } of localFiles) {
-    if (!pending.size) break
-    // Treat unreadable or invalid local bytes as a cache miss.
-    const hash = await iconDigest(blob, mimeType).catch(() => null)
-    if (hash && pending.delete(hash)) blobs.set(hash, blob.slice(0, blob.size, mimeType))
-  }
 
   // loadFile starts the request timeout, so only call it when the batch can run.
-  const missing = [...pending.values()]
-  for (let i = 0; i < missing.length; i += ICON_DOWNLOAD_BATCH_SIZE) {
-    const batch = missing.slice(i, i + ICON_DOWNLOAD_BATCH_SIZE)
+  const files = [...unique.values()]
+  for (let i = 0; i < files.length; i += ICON_DOWNLOAD_BATCH_SIZE) {
+    const batch = files.slice(i, i + ICON_DOWNLOAD_BATCH_SIZE)
     await Promise.all(
-      batch.map(async ({ sha256, mimeType }) => {
-        const blob = await loadFile(sha256)
-        if ((await iconDigest(blob, mimeType)) !== sha256) throw new DeckError('invalidIconFile')
-        // R2 serves opaque bytes. The file metadata supplies the validated image type.
-        blobs.set(sha256, blob.slice(0, blob.size, mimeType))
+      batch.map(async file => {
+        blobs.set(file.sha256, await loadFile(file))
       }),
     )
   }
@@ -79,6 +89,7 @@ export async function normalizeDeckIcons(deck: PersistedAppState): Promise<Persi
   for (const file of deck.iconFiles) {
     // A backup data URL may include a charset or an opaque transport content type.
     const blob = file.blob.type === file.mimeType ? file.blob : file.blob.slice(0, file.blob.size, file.mimeType)
+    if (blob.size !== file.size) throw new DeckError('invalidIconFile')
     await validateIconFile(blob)
     iconFiles.push({ ...file, blob })
   }
@@ -91,10 +102,7 @@ export async function normalizeDeckIcons(deck: PersistedAppState): Promise<Persi
       links.push(link)
     }
   }
-  const normalized = { ...deck, links, iconFiles }
-  // Reject an unsyncable import before replacing the user's existing deck.
-  await toCloudDeck(normalized)
-  return normalized
+  return { ...deck, links, iconFiles }
 }
 
 export async function dataIconFile(url: string): Promise<File> {
@@ -107,7 +115,7 @@ export async function dataIconFile(url: string): Promise<File> {
   return new File([buffer], `icon.${extension}`, { type })
 }
 
-/** Decode only on input, never on every background sync. Keep SVGs out of the active document. */
+/** Decode images only on input. Keep SVGs out of the active document. */
 export async function validateIconFile(blob: Blob, mimeType = blob.type): Promise<ArrayBuffer> {
   const bytes = await readIcon(blob, mimeType)
   if (mimeType === 'image/svg+xml') {

@@ -18,7 +18,7 @@ const test = base.extend<{ site: string }>({
       const request = new Request(`http://${req.headers.host}${req.url}`, {
         method: req.method,
         headers,
-        body: req.method === 'PUT' ? await arrayBuffer(req) : undefined,
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await arrayBuffer(req),
       })
       const response: Response = await worker.fetch(request, env)
       res.statusCode = response.status
@@ -39,27 +39,74 @@ const test = base.extend<{ site: string }>({
   },
 })
 
-test('waits 10 seconds after the last edit and syncs inline icons as files across devices', async ({
+test('writes immediately, merges just the changed records and keeps Sites out of IndexedDB', async ({
+  page,
+  site,
+  request,
+}) => {
+  const calls: string[] = []
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname
+    if (path === '/api/deck' || path.startsWith('/api/links')) calls.push(req.method() + ' ' + path)
+  })
+  const github = await openDefaultDeck(page, site)
+  expect(await readCloudDeck(request, site)).toEqual({ revision: 0, deck: null })
+  await github.press('Control+Shift+Backspace')
+  await expect(page.getByText('Deleted "GitHub"')).toBeVisible()
+  expect((await readCloudDeck(request, site)).revision).toBe(1)
+  const notion = page.getByRole('link', { name: 'Open Notion' })
+  await notion.press('Control+Shift+e')
+  const editor = page.getByRole('dialog', { name: 'Edit link' })
+  await editor.getByLabel('Title').fill('Notebook')
+  const saved = page.waitForResponse(r => r.request().method() === 'PATCH')
+  await editor.getByRole('button', { name: 'Save link' }).click()
+  const response = await saved
+  expect(response.request().postDataJSON()).toEqual({ name: 'Notebook' })
+  expect(await response.json()).toMatchObject({ revision: 2, changes: { links: [{ id: 'notion', name: 'Notebook' }] } })
+  await expect(page.getByRole('link', { name: 'Open Notebook' })).toBeVisible()
+  expect(calls).toEqual(['GET /api/deck', 'DELETE /api/links/github', 'PATCH /api/links/notion'])
+  expect(await page.evaluate(() => indexedDB.databases())).toEqual([])
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('deck-snapshot')))).toEqual([])
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Open Notebook' })).toBeVisible()
+  await expect(github).toHaveCount(0)
+})
+
+test('saves a cross-category drag once on drop and restores the new order on reload', async ({
+  page,
+  site,
+  request,
+}) => {
+  const reset = await request.put(site + '/api/deck', { data: { action: 'reset', language: 'en' } })
+  expect(reset.ok()).toBe(true)
+  const github = await openDefaultDeck(page, site)
+  const tools = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tools' }) })
+  const notion = tools.getByRole('link', { name: 'Open Notion' })
+  const moves: unknown[] = []
+  page.on('request', req => {
+    if (req.url().includes('/api/links/github/move')) moves.push(req.postDataJSON())
+  })
+  const saved = page.waitForResponse(r => r.url().includes('/api/links/github/move'))
+  await github.dragTo(notion, { steps: 16 })
+  expect(await (await saved).json()).toMatchObject({ revision: 2, changes: { links: expect.any(Array) } })
+  await expect(tools.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
+  expect(moves).toEqual([{ categoryId: 'tools', index: expect.any(Number) }])
+  const order = await tools.getByRole('link').allTextContents()
+  await page.reload()
+  await expect(tools.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
+  expect(await tools.getByRole('link').allTextContents()).toEqual(order)
+})
+
+test('loads uploaded icons on another device and preserves files through undo and portable export', async ({
   browser,
   page,
   request,
   site,
 }) => {
-  await page.clock.install()
-  const github = await openDefaultDeck(page, site)
-  expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
-
-  await github.press('Control+Shift+Backspace')
-  await expect(page.getByText('Deleted "GitHub"')).toBeVisible()
-  // A second edit inside the debounce window must restart the full 10 seconds.
-  await page.clock.pauseAt(Date.now() + 5_000)
+  await openDefaultDeck(page, site)
+  const added = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/links'))
   await addLink(page, 'Shared')
-  await page.clock.runFor(9_999)
-  expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
-
-  const uploaded = waitForUpload(page, site)
-  await page.clock.runFor(1)
-  await uploaded
+  expect((await added).ok()).toBe(true)
   const snapshot = await readCloudDeck(request, site)
   expect(snapshot).toMatchObject({ revision: 1, deck: { iconFiles: [{ sha256: expect.any(String) }] } })
   expect(JSON.stringify(snapshot.deck)).not.toContain('data:image')
@@ -68,59 +115,49 @@ test('waits 10 seconds after the last edit and syncs inline icons as files acros
   await second.route(/^https:\/\//, route => route.abort())
   await second.goto(site)
   await expect(fileIcon(second, 'Shared')).toBeVisible()
-  await expect(second.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
+  await second.getByRole('link', { name: 'Open Shared' }).press('Control+Shift+Backspace')
+  await expect(second.getByText('Deleted "Shared"')).toBeVisible()
+  expect((await readCloudDeck(request, site)).deck.iconFiles).toEqual([])
+  const restored = second.waitForResponse(r => r.url().endsWith('/restore'))
+  await second.getByRole('button', { name: 'Undo', exact: true }).click()
+  expect((await restored).ok()).toBe(true)
+  await expect(fileIcon(second, 'Shared')).toBeVisible()
+  await openDataSettings(second)
+  const download = second.waitForEvent('download')
+  await second.getByRole('button', { name: 'Export', exact: true }).click()
+  const file = await download
+  const payload = (await json(await file.createReadStream())) as { deck: { iconFiles: { dataUrl: string }[] } }
+  expect(payload.deck.iconFiles[0].dataUrl).toContain('data:image/svg+xml')
+  await second.locator('input[type="file"]').setInputFiles(await file.path())
+  await expect(second.getByText('Backup imported.')).toBeVisible()
+  await expect(fileIcon(second, 'Shared')).toBeVisible()
   await second.close()
 })
 
-test('keeps offline edits through tab closure and retries on the next visit', async ({
-  page,
-  context,
-  request,
-  site,
-}) => {
-  await page.clock.install()
-  await openDefaultDeck(page, site)
-  await context.setOffline(true)
-  await addLink(page, 'Pending')
-  await page.close()
-  await context.setOffline(false)
-
-  const reopened = await context.newPage()
-  await reopened.goto(site)
-  await expect(fileIcon(reopened, 'Pending')).toBeVisible()
-  await reopened.clock.fastForward(10_000)
-  await expect
-    .poll(() => readCloudDeck(request, site))
-    .toMatchObject({
-      revision: 1,
-      deck: { links: expect.arrayContaining([expect.objectContaining({ name: 'Pending' })]) },
-    })
-})
-
-test('shares edits and undo across tabs, then flushes on page exit', async ({ page, context, request, site }) => {
+test('shares edits and undo across tabs by revision', async ({ page, context, request, site }) => {
   const github = await openDefaultDeck(page, site)
   const other = await context.newPage()
   const remoteGitHub = await openDefaultDeck(other, site)
-
   await github.press('Control+Shift+Backspace')
   await expect(remoteGitHub).toBeHidden()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(remoteGitHub).toBeVisible()
-  await page.goto('about:blank')
-  await expect
-    .poll(() => readCloudDeck(request, site))
-    .toMatchObject({
-      revision: 1,
-      deck: { links: expect.arrayContaining([expect.objectContaining({ name: 'GitHub' })]) },
-    })
+  expect(await readCloudDeck(request, site)).toMatchObject({ revision: 2 })
 })
 
-test('local preferences and rejected icon imports do not change the cloud deck', async ({ page, request, site }) => {
-  await page.clock.install()
+test('does not seed examples on a failed read and allows an online retry', async ({ page, context, site, request }) => {
+  await context.route('**/api/deck', route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto(site)
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
+  expect(await readCloudDeck(request, site)).toEqual({ revision: 0, deck: null })
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(page.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
+})
+
+test('rejected icon imports do not change the cloud deck', async ({ page, request, site }) => {
   await openDefaultDeck(page, site)
   await page.getByRole('button', { name: 'Open settings' }).click()
-  await page.getByRole('radio', { name: 'Compact' }).press('Space')
-  await expect(page.getByRole('radio', { name: 'Compact' })).toBeChecked()
   await page.getByRole('button', { name: 'Data', exact: true }).click()
 
   const download = page.waitForEvent('download')
@@ -134,20 +171,21 @@ test('local preferences and rejected icon imports do not change the cloud deck',
   })
   await expect(page.getByText(/read the icon/)).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.clock.fastForward(11_000)
   await expect(page.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open Notion' })).toBeVisible()
   expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
 })
 
-test('a cached shell opens only the current account at both entry points and offline', async ({
+test('a cached shell is account neutral and an account change locks the earlier tab', async ({
   page,
   context,
   site,
 }) => {
   const shell = await openCachedSite(page, site)
   expect(shell).not.toContain('test-owner')
+  const saved = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/links'))
   await addLink(page, 'Owner only')
+  await saved
   await context.setExtraHTTPHeaders({ 'oai-authenticated-user-id': 'second-user' })
   const second = await context.newPage()
   for (const path of ['/index.html', '/']) {
@@ -157,11 +195,7 @@ test('a cached shell opens only the current account at both entry points and off
     await expect(second.getByRole('link', { name: 'Open Owner only' })).toHaveCount(0)
   }
   await expect(page.getByRole('link', { name: 'Open Owner only' })).toHaveCount(0)
-  await addLink(second, 'Second only')
-  await context.setOffline(true)
-  await second.goto(site + '/index.html')
-  await expect(fileIcon(second, 'Second only')).toBeVisible()
-  await expect(second.getByRole('link', { name: 'Open Owner only' })).toHaveCount(0)
+  await expect(page.getByText(/Sign in to ChatGPT/)).toBeVisible()
 })
 
 test('a rejected session cannot load a previous snapshot through the cached index', async ({ page, context, site }) => {
@@ -172,33 +206,68 @@ test('a rejected session cannot load a previous snapshot through the cached inde
   await page.goto(site + '/index.html')
   await expect(page).toHaveURL(signIn)
   await expect(page.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
-  await context.unroute('**/api/session')
-  await context.setOffline(true)
-  await page.goto(site)
-  await expect(page.getByText(/Sign in to ChatGPT/)).toBeVisible()
 })
 
-test('an authentication failure locks an open deck and revokes offline access', async ({ page, context, site }) => {
-  await openCachedSite(page, site)
-  const github = page.getByRole('link', { name: 'Open GitHub' })
+test('a rejected request invalidates an active session', async ({ page, context, site }) => {
+  const github = await openDefaultDeck(page, site)
   await context.setExtraHTTPHeaders({ 'oai-authenticated-user-id': 'second-user' })
-  const denied = page.waitForResponse(r => r.url().includes('/api/deck') && r.status() === 403)
-  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  const denied = page.waitForResponse(r => r.url().includes('/api/links') && r.status() === 403)
+  await github.press('Control+Shift+Backspace')
   await denied
   await expect(github).toHaveCount(0)
-  await context.setOffline(true)
-  await page.goto(site)
   await expect(page.getByText(/Sign in to ChatGPT/)).toBeVisible()
-  await expect(github).toHaveCount(0)
 })
 
-test('opens the cached deck offline after the first visit', async ({ page, context, site }) => {
+test('hides the deck offline, including on reopen, and never queues offline edits', async ({
+  page,
+  context,
+  request,
+  site,
+}) => {
   await openCachedSite(page, site)
-  await page.close()
   await context.setOffline(true)
-  const offline = await context.newPage()
-  await offline.goto(site)
-  await expect(offline.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
+  const message = page.getByText(/Connect to the internet/)
+  await expect(message).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add link' })).toHaveCount(0)
+  await page.goto(site + '/index.html')
+  await expect(message).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
+  expect(await readCloudDeck(request, site)).toEqual({ revision: 0, deck: null })
+})
+
+test('discards pending writes on disconnect and never replays them on reconnect', async ({
+  page,
+  context,
+  site,
+  request,
+}) => {
+  const github = await openDefaultDeck(page, site)
+  const notion = page.getByRole('link', { name: 'Open Notion' })
+  const sent: string[] = []
+  let release!: () => void
+  const held = new Promise<void>(resolve => {
+    release = resolve
+  })
+  await page.route('**/api/links/**', async route => {
+    sent.push(new URL(route.request().url()).pathname)
+    await held
+    await route.abort()
+  })
+  await github.press('Control+Shift+Backspace')
+  await expect.poll(() => sent).toEqual(['/api/links/github'])
+  await notion.press('Control+Shift+Backspace')
+  await expect(notion).toHaveCount(0)
+  await expect(page.getByText('Saving…')).toBeVisible()
+  await context.setOffline(true)
+  await expect(page.getByText(/Connect to the internet/)).toBeVisible()
+  release()
+  await context.setOffline(false)
+  await expect(github).toBeVisible()
+  await expect(notion).toBeVisible()
+  expect(sent).toEqual(['/api/links/github'])
+  expect(await readCloudDeck(request, site)).toEqual({ revision: 0, deck: null })
 })
 
 test('reports an import write failure separately from a malformed backup', async ({ page, site }) => {
@@ -211,7 +280,7 @@ test('reports an import write failure separately from a malformed backup', async
 
   await abortNextReplacement(page)
   await input.setInputFiles(file)
-  await expect(page.getByText(/Could not save changes to this browser/)).toBeVisible()
+  await expect(page.getByText(/Could not confirm changes/)).toBeVisible()
   await expect(page.getByText('Backup imported.')).toHaveCount(0)
   await expect(page.getByText(/Check the backup file/)).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
@@ -221,13 +290,12 @@ test('reports an import write failure separately from a malformed backup', async
   await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden()
 })
 
-test('keeps the original deck and allows retry when IndexedDB aborts a clear', async ({
+test('keeps the original deck and allows retry when the server rejects a clear', async ({
   page,
   context,
   request,
   site,
 }) => {
-  await page.clock.install()
   await page.goto(site)
   const github = page.getByRole('link', { name: 'Open GitHub', includeHidden: true })
   await expect(github).toBeVisible()
@@ -241,15 +309,12 @@ test('keeps the original deck and allows retry when IndexedDB aborts a clear', a
   await abortNextReplacement(page)
 
   await confirm.click()
-  await expect(
-    page.getByText('Could not save changes to this browser. Your original data is unchanged. Try again.'),
-  ).toBeVisible()
+  await expect(page.getByText(/Could not confirm changes/)).toBeVisible()
   await expect(success).toHaveCount(0)
   await expect(settings).toBeVisible()
   await expect(confirmation).toBeVisible()
   await expect(github).toBeVisible()
   expect(await context.storageState({ indexedDB: true })).toEqual(original)
-  await page.clock.fastForward(11_000)
   expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
 
   await confirm.click()
@@ -264,15 +329,11 @@ test('loads an intentionally cleared deck on a new device without seeding exampl
   browser,
   site,
 }) => {
-  await page.clock.install()
   await openDefaultDeck(page, site)
   await openDataSettings(page)
   await page.getByRole('button', { name: 'Clear data' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Clear data' }).click()
   await expect(page.getByText('Data cleared.', { exact: true })).toBeVisible()
-  const synced = waitForUpload(page, site)
-  await page.clock.fastForward(10_000)
-  await synced
   const second = await browser.newPage()
   await second.goto(site)
   await expect(second.getByRole('heading', { name: 'Default' })).toBeVisible()
@@ -298,20 +359,8 @@ async function readCloudDeck(request: APIRequestContext, site: string) {
   return response.json()
 }
 
-function waitForUpload(page: Page, site: string) {
-  return page.waitForResponse(r => r.url() === `${site}/api/deck` && r.request().method() === 'PUT' && r.ok())
-}
-
 async function abortNextReplacement(page: Page) {
-  await page.evaluate(() => {
-    const clear = IDBObjectStore.prototype.clear
-    IDBObjectStore.prototype.clear = function () {
-      IDBObjectStore.prototype.clear = clear
-      const request = clear.call(this)
-      request.addEventListener('success', () => this.transaction.abort())
-      return request
-    }
-  })
+  await page.route('**/api/deck', route => route.fulfill({ status: 503 }), { times: 1 })
 }
 
 async function openCachedSite(page: Page, site: string) {

@@ -1,73 +1,169 @@
+import { isCloudDeck, isCloudIconFile, isCloudLink, type CloudIconFile } from '@/domain/deck/cloud-deck'
+import {
+  createInitialCloudDeck,
+  type DeckChanges,
+  type DeckEdit,
+  type DeckResult,
+  type EditResult,
+} from '@/domain/deck/deck-edit'
 import { DeckError } from '@/domain/deck/deck-error'
-import type { CloudDeck } from '@/domain/deck/cloud-deck'
-import type { StoredIconFile } from '@/domain/deck/types'
-import { endSiteSession, isSessionRejected, siteUserId } from '@/lib/site-user'
-import type { SyncSnapshot } from '@/repositories/sync'
-import { fromCloudDeck, toCloudDeck } from './icons'
+import { isCategory, isRecord } from '@/domain/deck/deck-guards'
+import type { PersistedAppState, StoredIconFile } from '@/domain/deck/types'
+import type { AppLanguage } from '@/domain/settings/language'
+import { endSiteSession, isSessionRejected, sessionEnded, siteUserId } from '@/lib/site-user'
+import { toCloudDeck, toCloudIcon, verifiedBlob } from './icons'
 
-export async function downloadDeck(revision: number, localFiles: StoredIconFile[]) {
-  const response = await request(`/api/deck?revision=${revision}`)
-  if (response.status === 304) return null
-  const result: { revision: number; deck: CloudDeck | null } = await response.json()
-  if (
-    !Number.isSafeInteger(result.revision) ||
-    result.revision < 0 ||
-    (result.revision === 0) !== (result.deck === null)
-  ) {
-    throw new DeckError('invalidDeckVersion')
+export type Replacement =
+  | { action: 'import'; deck: PersistedAppState }
+  | { action: 'reset' | 'clear'; language: AppLanguage }
+
+export async function downloadDeck(
+  language: AppLanguage,
+  current?: DeckResult,
+  signal?: AbortSignal,
+): Promise<DeckResult> {
+  const response = await request(current ? '/api/deck?revision=' + current.revision : '/api/deck', { signal })
+  if (response.status === 304 && current) return current
+
+  const result = await response.json().catch(() => null)
+  if (!isRecord(result)) throw new DeckError('invalidCloudDeck')
+  if (result.revision === 0 && result.deck === null) {
+    return current ?? { revision: 0, deck: createInitialCloudDeck(language) }
   }
-  const deck =
-    result.deck &&
-    (await fromCloudDeck(result.deck, async hash => (await request('/api/icons/' + hash)).blob(), localFiles))
-  return { revision: result.revision, deck }
+  const { revision, deck } = result
+  if (!isRevision(revision) || !isCloudDeck(deck)) {
+    throw new DeckError('invalidCloudDeck')
+  }
+  return current && current.revision > revision ? current : { revision, deck }
 }
 
-// Prepare while the tab is alive so pagehide can issue the request synchronously.
-export async function prepareUpload({ deck, state }: SyncSnapshot) {
-  const snapshot = await toCloudDeck(deck)
-  const body = JSON.stringify({ clientId: state.clientId, seq: state.localSeq, deck: snapshot })
-  const files = new Map(snapshot.iconFiles.map((icon, i) => [icon.sha256, deck.iconFiles[i].blob]))
-
-  return async (leaving: boolean) => {
-    const put = () =>
-      request('/api/deck', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-        keepalive: leaving,
-      })
-    let response = await put()
-    if (response.status === 422) {
-      const { missing }: { missing: string[] } = await response.json()
-      for (const hash of missing) {
-        const blob = files.get(hash)
-        if (!blob) throw new DeckError('unknownCloudIcon')
-        await request('/api/icons/' + hash, { method: 'PUT', body: blob, keepalive: leaving })
-      }
-      response = await put()
-    }
-    if (!response.ok) throw new DeckError('missingCloudIcon')
-    const result: { revision: number; applied: boolean } = await response.json()
-    if (!Number.isSafeInteger(result.revision) || result.revision < 1 || typeof result.applied !== 'boolean') {
-      throw new DeckError('invalidUploadResult')
-    }
-    return result.applied ? result.revision : null
+export async function sendEdit(
+  edit: DeckEdit,
+  seedLanguage?: AppLanguage,
+  file?: StoredIconFile | CloudIconFile,
+): Promise<EditResult> {
+  const [method, path, body] = editRequest(edit)
+  const url = new URL(path, window.location.origin)
+  if (seedLanguage) url.searchParams.set('seedLanguage', seedLanguage)
+  let iconFile: CloudIconFile | undefined
+  if (file && 'blob' in file) {
+    iconFile = await toCloudIcon(file)
+    await uploadIcon(iconFile, file.blob)
+  } else {
+    iconFile = file
   }
+  return write(url.pathname + url.search, method, body ? { ...body, iconFile } : undefined)
+}
+
+function editRequest(edit: DeckEdit): [string, string, object?] {
+  const id = encodeURIComponent(edit.id)
+  switch (edit.kind) {
+    case 'addLink':
+      return ['POST', '/api/links', { ...edit.fields, id: edit.id }]
+    case 'editLink':
+      return ['PATCH', '/api/links/' + id, edit.fields]
+    case 'moveLink':
+      return ['POST', '/api/links/' + id + '/move', { categoryId: edit.categoryId, index: edit.index }]
+    case 'deleteLink':
+      return ['DELETE', '/api/links/' + id]
+    case 'restoreLink':
+      return ['POST', '/api/links/' + id + '/restore', { link: edit.link }]
+    case 'addCategory':
+      return ['POST', '/api/categories', { id: edit.id, name: edit.name }]
+    case 'renameCategory':
+      return ['PATCH', '/api/categories/' + id, { name: edit.name }]
+    case 'moveCategory':
+      return ['POST', '/api/categories/' + id + '/move', { overId: edit.overId }]
+    case 'deleteCategory': {
+      const query = edit.options ? '?' + new URLSearchParams(edit.options) : ''
+      return ['DELETE', '/api/categories/' + id + query]
+    }
+  }
+}
+
+export async function replaceCloudDeck(replacement: Replacement) {
+  if (replacement.action !== 'import') return write('/api/deck', 'PUT', replacement)
+  const deck = await toCloudDeck(replacement.deck)
+  const uploaded = new Set<string>()
+  for (const [index, file] of deck.iconFiles.entries()) {
+    if (uploaded.has(file.sha256)) continue
+    await uploadIcon(file, replacement.deck.iconFiles[index].blob)
+    uploaded.add(file.sha256)
+  }
+  return write('/api/deck', 'PUT', { action: 'import', deck })
+}
+
+export async function downloadIcon(file: CloudIconFile) {
+  const response = await request('/api/icons/' + file.sha256)
+  return verifiedBlob(await response.blob(), file)
+}
+
+function uploadIcon(file: CloudIconFile, blob: Blob) {
+  return request('/api/icons/' + file.sha256, { method: 'PUT', body: blob })
+}
+
+async function write(path: string, method: string, body?: object): Promise<EditResult> {
+  const response = await request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const result = await response.json().catch(() => null)
+  if (!isRecord(result) || !isRevision(result.revision)) throw new DeckError('invalidUploadResult')
+  const { revision, deck, changes } = result
+  if (isCloudDeck(deck)) return { revision, deck }
+  if (method !== 'PUT' && isDeckChanges(changes)) return { revision, changes }
+  throw new DeckError('invalidUploadResult')
+}
+
+function isRevision(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function isDeckChanges(value: unknown): value is DeckChanges {
+  if (!isRecord(value) || !Object.keys(value).length) return false
+  return Object.entries(value).every(([key, records]) => {
+    if (!Array.isArray(records)) return false
+    switch (key) {
+      case 'categories':
+        return records.every(isCategory)
+      case 'links':
+        return records.every(isCloudLink)
+      case 'iconFiles':
+        return records.every(isCloudIconFile)
+      case 'deletedLinkIds':
+      case 'deletedCategoryIds':
+      case 'deletedIconFileIds':
+        return records.every(id => typeof id === 'string' && id.length > 0)
+      default:
+        return false
+    }
+  })
 }
 
 async function request(path: string, init?: RequestInit) {
-  const response = await fetch(path, {
-    ...init,
-    headers: { ...init?.headers, 'X-Link-Deck-User': siteUserId },
-    cache: 'no-store',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(30_000),
-  })
+  if (sessionEnded.aborted || !navigator.onLine) throw new DeckError('syncFailed')
+  const signals = [sessionEnded, AbortSignal.timeout(30_000)]
+  if (init?.signal) signals.push(init.signal)
+  let response: Response
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: { ...init?.headers, 'X-Link-Deck-User': siteUserId },
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: AbortSignal.any(signals),
+    })
+  } catch (cause) {
+    throw new DeckError('syncFailed', { cause })
+  }
   if (isSessionRejected(response)) {
-    endSiteSession()
+    if (siteUserId) endSiteSession()
     throw new DeckError('signInRequired')
   }
   if (response.status === 413) throw new DeckError('cloudDeckTooLarge')
-  if (response.ok || response.status === 304 || (response.status === 422 && path === '/api/deck')) return response
+  if (response.status === 404 && path.startsWith('/api/icons/')) throw new DeckError('iconExportFailed')
+  if (response.status === 404 || response.status === 409) throw new DeckError('deckChanged')
+  if (response.ok || (response.status === 304 && !init?.method)) return response
   throw new DeckError('syncFailed')
 }

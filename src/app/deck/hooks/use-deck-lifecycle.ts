@@ -9,7 +9,6 @@ import { localAppCacheService } from '@/services/local-app-cache'
 import type { AppLanguage } from '@/domain/settings/language'
 
 type UseDeckLifecycleParams = {
-  applyDeckDataPatch: (deck: Pick<DeckDataSnapshot, 'categories' | 'links'>) => void
   applyLoadedDeckSnapshot: (deck: DeckDataSnapshot) => void
   language: AppLanguage
   setInitialized: (initialized: boolean) => void
@@ -18,7 +17,6 @@ type UseDeckLifecycleParams = {
 
 /** Loads persisted deck state once and marks the view model as initialized. */
 export function useDeckLifecycle({
-  applyDeckDataPatch,
   applyLoadedDeckSnapshot,
   language,
   setError,
@@ -28,24 +26,9 @@ export function useDeckLifecycle({
 
   useEffect(() => {
     let canceled = false
-    let stopSync: (() => void) | undefined
 
     async function load(): Promise<void> {
       try {
-        if (__CLOUD_ENABLED__) {
-          const { startDeckSync } = await import('@/services/cloud/sync')
-          if (canceled) return
-          stopSync = startDeckSync(
-            initialLanguageRef.current,
-            ({ categories, links }) => {
-              applyDeckDataPatch({ categories, links })
-              setInitialized(true)
-              setError(null)
-            },
-            error => setError(getDeckActionErrorMessage(error, 'sync')),
-          )
-          return
-        }
         const deck = await deckPersistenceService.loadDeck(initialLanguageRef.current)
 
         if (canceled) {
@@ -60,10 +43,10 @@ export function useDeckLifecycle({
         setError(null)
       } catch (loadError) {
         if (!canceled) {
-          setError(getDeckActionErrorMessage(loadError, __CLOUD_ENABLED__ ? 'sync' : 'action'))
+          setError(getDeckActionErrorMessage(loadError))
         }
       } finally {
-        if (!canceled && !__CLOUD_ENABLED__) {
+        if (!canceled) {
           setInitialized(true)
         }
       }
@@ -73,7 +56,6 @@ export function useDeckLifecycle({
 
     return () => {
       canceled = true
-      stopSync?.()
     }
-  }, [applyDeckDataPatch, applyLoadedDeckSnapshot, setError, setInitialized])
+  }, [applyLoadedDeckSnapshot, setError, setInitialized])
 }

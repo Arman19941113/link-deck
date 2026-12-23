@@ -1,209 +1,85 @@
-// Captures the README preview screenshots in English and Chinese.
-
-import { spawn } from 'node:child_process'
-import { mkdir } from 'node:fs/promises'
+// Capture both README previews from fresh local decks.
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { parseArgs } from 'node:util'
 import { chromium, expect } from '@playwright/test'
+import { createServer } from 'vite-plus'
+import en from '../src/locales/en.json' with { type: 'json' }
+import zh from '../src/locales/zh.json' with { type: 'json' }
 
-const defaultPort = 4173
-const defaultWidth = 1280
-const defaultHeight = 680
-const defaultDeviceScaleFactor = 2
-const outputDir = path.resolve('public/preview')
-const captures = [
-  { filename: 'link-deck-home-en.png', headingName: 'Link Deck', language: 'en' },
-  { filename: 'link-deck-home-zh.png', headingName: 'Link Deck', language: 'zh' },
-]
-
-const options = parseOptions(process.argv.slice(2))
-const width = readPositiveIntegerOption(options.width, defaultWidth, 'width')
-const height = readPositiveIntegerOption(options.height, defaultHeight, 'height')
-const deviceScaleFactor = readPositiveIntegerOption(options.dpr, defaultDeviceScaleFactor, 'dpr')
-const port = readPositiveIntegerOption(options.port, defaultPort, 'port')
-const appUrl = options.url ?? `http://127.0.0.1:${port}/`
-
-await mkdir(outputDir, { recursive: true })
-
-const startedServer = options.url ? null : await startDevServer(port)
+const { values } = parseArgs({
+  options: {
+    url: { type: 'string' },
+    port: { type: 'string', default: '4173' },
+    width: { type: 'string', default: '1200' },
+    height: { type: 'string', default: '800' },
+    dpr: { type: 'string', default: '2' },
+    'output-dir': { type: 'string', default: 'public/preview' },
+  },
+})
+const viewport = { width: positiveInteger('width'), height: positiveInteger('height') }
+const deviceScaleFactor = positiveInteger('dpr')
+const outputDir = path.resolve(values['output-dir'])
+const server = values.url
+  ? null
+  : await createServer({
+      server: { host: '127.0.0.1', port: positiveInteger('port'), strictPort: true },
+    })
 
 try {
-  const results = []
-
-  for (const capture of captures) {
-    results.push(await capturePreview(capture))
-  }
-
-  for (const result of results) {
-    console.log(`${result.path} ${result.pixelWidth}x${result.pixelHeight}`)
-  }
-} finally {
-  if (startedServer) {
-    await stopDevServer(startedServer)
-  }
-}
-
-async function capturePreview({ filename, headingName, language }) {
-  const browser = await chromium.launch()
-
+  await server?.listen()
+  const url = values.url ?? server.resolvedUrls.local[0]
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
   try {
-    const context = await browser.newContext({
-      deviceScaleFactor,
-      viewport: { width, height },
-    })
-    const page = await context.newPage()
-
-    await resetPageStorage(page)
-    await page.evaluate(nextLanguage => {
-      localStorage.setItem('link-deck.language', JSON.stringify(nextLanguage))
-    }, language)
-    await page.goto(appUrl, { waitUntil: 'networkidle' })
-    await expect(page.getByRole('heading', { name: headingName })).toBeVisible()
-
-    const screenshotPath = path.join(outputDir, filename)
-
-    await page.screenshot({ fullPage: false, path: screenshotPath })
-
-    const metrics = await page.evaluate(() => ({
-      cssHeight: window.innerHeight,
-      cssWidth: window.innerWidth,
-      dpr: window.devicePixelRatio,
-    }))
-
-    assertMetric(metrics.cssWidth, width, 'CSS width')
-    assertMetric(metrics.cssHeight, height, 'CSS height')
-    assertMetric(metrics.dpr, deviceScaleFactor, 'device scale factor')
-
-    return {
-      path: screenshotPath,
-      pixelHeight: height * deviceScaleFactor,
-      pixelWidth: width * deviceScaleFactor,
+    const previews = []
+    for (const [language, labels] of Object.entries({ en, zh })) {
+      previews.push(await capturePreview(browser, url, language, labels))
+    }
+    // Leave both existing images intact if either capture fails.
+    await mkdir(outputDir, { recursive: true })
+    for (const { filename, png } of previews) {
+      const file = path.join(outputDir, filename)
+      await writeFile(file, png)
+      console.log(`${file} ${viewport.width * deviceScaleFactor}x${viewport.height * deviceScaleFactor}`)
     }
   } finally {
     await browser.close()
   }
+} finally {
+  await server?.close()
 }
 
-async function resetPageStorage(page) {
-  await page.goto(appUrl, { waitUntil: 'domcontentloaded' })
-  await page.evaluate(async () => {
-    localStorage.clear()
-
-    const databases = typeof indexedDB.databases === 'function' ? await indexedDB.databases() : [{ name: 'link-deck' }]
-
-    await Promise.all(
-      databases
-        .map(database => database.name)
-        .filter(Boolean)
-        .map(
-          name =>
-            new Promise(resolve => {
-              const request = indexedDB.deleteDatabase(name)
-
-              request.onsuccess = () => resolve()
-              request.onerror = () => resolve()
-              request.onblocked = () => resolve()
-            }),
-        ),
-    )
-  })
-}
-
-async function startDevServer(port) {
-  const server = spawn('pnpm', ['dev', '--host', '127.0.0.1', '--port', String(port)], {
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-
-  let output = ''
-
-  server.stdout.on('data', chunk => {
-    output += chunk.toString()
-  })
-  server.stderr.on('data', chunk => {
-    output += chunk.toString()
-  })
-
-  await waitForServer(appUrl, 30000, () => output)
-
-  return server
-}
-
-async function stopDevServer(server) {
-  if (server.exitCode !== null || server.signalCode !== null) {
-    return
-  }
-
-  const exited = new Promise(resolve => {
-    server.once('exit', resolve)
-  })
-
+async function capturePreview(browser, url, language, labels) {
+  // Each page gets a new browser context so the initial deck follows its locale.
+  const page = await browser.newPage({ locale: language, viewport, deviceScaleFactor, colorScheme: 'light' })
   try {
-    process.kill(-server.pid, 'SIGINT')
-  } catch {
-    server.kill('SIGINT')
-  }
+    await page.goto(url)
+    await expect(page.getByRole('heading', { name: labels.app.name, exact: true })).toBeVisible()
+    await page.getByRole('button', { name: labels.deck.toolbar.openSettings, exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: labels.settings.title })
+    const normal = dialog.getByRole('radio', { name: labels.settings.general.displaySizes.normal, exact: true })
+    await normal.press('Space')
+    await expect(normal).toBeChecked()
+    await dialog.getByRole('button', { name: labels.common.close, exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await page.mouse.move(0, 0)
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await Promise.all(Array.from(document.images, image => image.decode()))
+    })
 
-  await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 5000))])
-
-  if (server.exitCode === null && server.signalCode === null) {
-    try {
-      process.kill(-server.pid, 'SIGTERM')
-    } catch {
-      server.kill('SIGTERM')
-    }
+    const png = await page.screenshot({ animations: 'disabled', scale: 'device' })
+    // The PNG header records the actual pixel dimensions after device scaling.
+    expect(png.readUInt32BE(16)).toBe(viewport.width * deviceScaleFactor)
+    expect(png.readUInt32BE(20)).toBe(viewport.height * deviceScaleFactor)
+    return { filename: `link-deck-home-${language}.png`, png }
+  } finally {
+    await page.close()
   }
 }
 
-async function waitForServer(url, timeoutMs, readOutput) {
-  const startedAt = Date.now()
-
-  while (Date.now() - startedAt < timeoutMs) {
-    try {
-      const response = await fetch(url)
-
-      if (response.ok) {
-        return
-      }
-    } catch {
-      await new Promise(resolve => setTimeout(resolve, 250))
-    }
-  }
-
-  throw new Error(`Timed out waiting for ${url}\n${readOutput()}`)
-}
-
-function parseOptions(args) {
-  const parsedOptions = {}
-
-  for (const arg of args) {
-    const match = arg.match(/^--([^=]+)=(.+)$/)
-
-    if (!match) {
-      throw new Error(`Unsupported option: ${arg}. Use --width=1280 --height=680 --dpr=2.`)
-    }
-
-    parsedOptions[match[1]] = match[2]
-  }
-
-  return parsedOptions
-}
-
-function readPositiveIntegerOption(value, fallback, name) {
-  if (value === undefined) {
-    return fallback
-  }
-
-  const numericValue = Number(value)
-
-  if (!Number.isInteger(numericValue) || numericValue <= 0) {
-    throw new Error(`Expected --${name} to be a positive integer.`)
-  }
-
-  return numericValue
-}
-
-function assertMetric(actual, expected, label) {
-  if (actual !== expected) {
-    throw new Error(`Expected ${label} to be ${expected}, received ${actual}.`)
-  }
+function positiveInteger(name) {
+  const value = Number(values[name])
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`Expected --${name} to be a positive integer.`)
+  return value
 }

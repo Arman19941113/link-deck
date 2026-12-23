@@ -14,6 +14,7 @@ export default defineConfig({
   testIgnore: '**/sites-sync.spec.ts',
   timeout: 30000,
   use: {
+    channel: process.env.PLAYWRIGHT_CHANNEL,
     baseURL: 'http://127.0.0.1:4173',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',

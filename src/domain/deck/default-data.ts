@@ -3,7 +3,7 @@
 import type { SavedLinkIcon } from './icon-types'
 import type { Category, DeckDocument, PersistedAppState, SavedLink } from './types'
 import { createDefaultCategory } from './categories'
-import type { AppLanguage } from '@/domain/settings/language'
+import type { AppLanguage } from '../settings/language'
 
 const DEFAULT_LINK_BUILTIN_ICONS: Record<string, Extract<SavedLinkIcon, { type: 'builtin' }>> = {
   bilibili: {

@@ -74,12 +74,14 @@ export function createCategoryDeleteChanges({
     }
 
     let order = getNextLinkOrder(latestLinks, options.targetCategoryId)
-    const movedLinks = categoryLinks.map(link => ({
-      ...link,
-      categoryId: options.targetCategoryId,
-      order: order++,
-      updatedAt: now,
-    }))
+    const movedLinks = categoryLinks
+      .sort((a, b) => a.order - b.order)
+      .map(link => ({
+        ...link,
+        categoryId: options.targetCategoryId,
+        order: order++,
+        updatedAt: now,
+      }))
 
     return {
       categoryIdToDelete: categoryId,

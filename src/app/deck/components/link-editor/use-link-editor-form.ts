@@ -12,7 +12,7 @@ import { DEFAULT_CATEGORY_ID, sortCategoriesByOrder } from '@/domain/deck/catego
 import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
 import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
-import { getLinkDomainKeywords } from '@/domain/deck/link-url'
+import { getLinkDomainKeywords } from '@/domain/deck/link-domain-keywords'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import { prepareLinkIcon } from '@/services/cloud/icons'
 
@@ -103,18 +103,20 @@ export function useLinkEditorForm({
     let canceled = false
     let previewUrl: string | null = null
 
-    void loadStoredIconFile(savedIconFileId).then(savedIconFile => {
-      if (canceled || !savedIconFile) {
-        return
-      }
+    void loadStoredIconFile(savedIconFileId)
+      .catch(() => undefined)
+      .then(savedIconFile => {
+        if (canceled || !savedIconFile) {
+          return
+        }
 
-      previewUrl = URL.createObjectURL(savedIconFile.blob)
-      setExistingFileIconPreview({
-        fileId: savedIconFileId,
-        size: savedIconFile.size,
-        url: previewUrl,
+        previewUrl = URL.createObjectURL(savedIconFile.blob)
+        setExistingFileIconPreview({
+          fileId: savedIconFileId,
+          size: savedIconFile.size,
+          url: previewUrl,
+        })
       })
-    })
 
     return () => {
       canceled = true

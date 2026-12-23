@@ -4,15 +4,12 @@ import { createDefaultDeck } from '@/domain/deck/default-data'
 import { assemblePersistedDeck } from '@/domain/deck/persisted-deck'
 import type { PersistedAppState } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
-import { dbPromise, queuePutRecords, writeDeckChange, type DeckTransaction } from './schema'
+import { getDatabase, queuePutRecords, writeDeckChange, type DeckTransaction } from './schema'
 
-/** Sites checks for a remote deck before seeding examples on a new device. */
 export async function loadDeck(language: AppLanguage): Promise<PersistedAppState> {
-  if (!__CLOUD_ENABLED__) {
-    await seedIfEmpty(language)
-  }
+  await seedIfEmpty(language)
 
-  const db = await dbPromise
+  const db = await getDatabase()
   const tx = db.transaction(['categories', 'links', 'icons'])
   return readDeck(tx)
 }
@@ -49,7 +46,7 @@ export async function writeDeck(tx: DeckTransaction, deck: PersistedAppState): P
 
 /** Writes default categories and links only before the deck has been initialized. */
 async function seedIfEmpty(language: AppLanguage): Promise<void> {
-  const db = await dbPromise
+  const db = await getDatabase()
   const tx = db.transaction(['categories', 'links'], 'readwrite')
   const categoryStore = tx.objectStore('categories')
   const linkStore = tx.objectStore('links')

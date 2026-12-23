@@ -51,11 +51,14 @@
       "actionFailed": "操作失败，请稍后重试。",
       "categoryNotFound": "找不到该分类。",
       "linkNotFound": "找不到该链接。",
-      "syncFailed": "云端同步失败，联网或重新打开页面时会自动重试。",
-      "syncTooLarge": "数据超出云端同步上限，请先导出备份，再精简内容。",
-      "syncSignIn": "请重新登录 ChatGPT 以继续同步。",
-      "chooseExistingMoveCategory": "请选择已有分类来移动链接"
-    }
+      "syncFailed": "无法确认云端数据，请检查网络连接后刷新。",
+      "syncTooLarge": "本次提交的数据过大，请精简后重试。",
+      "syncSignIn": "请重新登录 ChatGPT 以查看链接。",
+      "chooseExistingMoveCategory": "请选择已有分类来移动链接",
+      "network": "请连接网络后打开 Link Deck。",
+      "deckChanged": "云端数据已变化，请查看最新列表后重试。"
+    },
+    "saving": "正在保存…"
   },
   "linkEditor": {
     "addTitle": "添加链接",
@@ -140,7 +143,7 @@
       }
     },
     "data": {
-      "syncNotice": "导入、重置或清空数据会替换云端内容，并同步到其他设备。建议先导出备份。",
+      "syncNotice": "导入、重置或清空数据会替换所有设备使用的云端内容。建议先导出备份。",
       "importBackup": "导入备份",
       "exportBackup": "导出备份",
       "resetDefaults": "重置为默认",
@@ -167,7 +170,7 @@
       "resetDescription": "链接、分类和图标将恢复为默认数据。你的设置保持不变。",
       "resetCloudDescription": "这会用默认数据替换所有设备上的链接、分类和图标。各设备的显示偏好保持不变。",
       "clearDescription": "这会删除所有链接、本地图标和自定义分类，并保留一个默认分类。",
-      "clearCloudDescription": "同步后，所有设备上的链接、图标和自定义分类都会清空，只保留一个默认分类。",
+      "clearCloudDescription": "将清空当前账号的所有链接、图标和自定义分类，只保留一个默认分类。",
       "resetting": "重置中...",
       "clearing": "清空中...",
       "deleteCategoryTitle": "删除“{{name}}”？",

@@ -5,7 +5,7 @@ import { useCallback, useReducer, useRef, useState } from 'react'
 import type { SortMode } from '@/domain/deck/sort-mode'
 import type { Category, SavedLink } from '@/domain/deck/types'
 import type { DisplaySize } from '@/domain/settings/display-size'
-import { localAppCacheService } from '@/services/local-app-cache'
+import { getStartupDeckSnapshot, localAppCacheService, setStartupDeckSnapshot } from '@/services/local-app-cache'
 import {
   createDeckRuntimeState,
   deckRuntimeReducer,
@@ -39,7 +39,7 @@ export type DeckRuntimeStateApi = {
 
 /** Creates the runtime controller consumed by the deck view model, visible sections, and action hooks. */
 export function useDeckRuntimeState(): DeckRuntimeStateApi {
-  const [startupSnapshot] = useState(localAppCacheService.getStartupDeckSnapshot)
+  const [startupSnapshot] = useState(getStartupDeckSnapshot)
   const [state, dispatch] = useReducer(
     deckRuntimeReducer,
     {
@@ -59,7 +59,7 @@ export function useDeckRuntimeState(): DeckRuntimeStateApi {
       return
     }
 
-    localAppCacheService.setStartupDeckSnapshot(snapshot)
+    setStartupDeckSnapshot(snapshot)
   }, [])
 
   const syncDeckDataRefs = useCallback((snapshot: DeckDataSnapshot) => {

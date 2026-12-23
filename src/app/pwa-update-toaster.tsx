@@ -19,7 +19,7 @@ export function PwaUpdateToaster() {
   })
 
   useEffect(() => {
-    if (!offlineReady) {
+    if (__CLOUD_ENABLED__ || !offlineReady) {
       return
     }
 

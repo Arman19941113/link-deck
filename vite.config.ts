@@ -12,7 +12,7 @@ const appThemeColor = '#f5f1ec'
 
 // https://vite.dev/config/
 export default defineConfig({
-  // Inline the flag so the Pages build can omit the dynamic sync import entirely.
+  // Inline the flag so each build can omit the other storage implementation.
   define: { __CLOUD_ENABLED__: cloud },
   run: {
     tasks: {
@@ -39,7 +39,7 @@ export default defineConfig({
         },
       },
     ],
-    ignorePatterns: ['README.md', 'DESIGN.md', 'docs/**', 'src/components/ui/**'],
+    ignorePatterns: ['README.md', 'docs/**', 'src/components/ui/**'],
   },
   lint: {
     plugins: ['react', 'import'],

@@ -1,6 +1,4 @@
-// Provides deck link URL normalization and domain keyword helpers.
-
-import { parse as parseDomain } from 'tldts'
+// Normalizes URLs for both the editor and the Worker.
 
 const HTTP_PROTOCOLS = new Set(['http:', 'https:'])
 const EXPLICIT_HTTP_SCHEME = /^https?:\/\//i
@@ -16,25 +14,6 @@ export function normalizeLinkUrl(value: string): string | null {
   }
 
   return hasPathSearchOrHash(value.trim()) ? url.toString() : url.origin
-}
-
-/** Extracts subdomain and registrable domain labels used to match built-in brand icons. */
-export function getLinkDomainKeywords(value: string): string[] {
-  const hostname = parseHttpUrl(value)?.hostname
-
-  if (!hostname) {
-    return []
-  }
-
-  const { domainWithoutSuffix, subdomain } = parseDomain(hostname)
-
-  if (!domainWithoutSuffix) {
-    return []
-  }
-
-  const subdomainKeywords = subdomain?.split('.').filter(keyword => keyword && keyword !== 'www') ?? []
-
-  return [...new Set([...subdomainKeywords, domainWithoutSuffix])]
 }
 
 /** Checks whether raw input contains a path, query, or hash fragment. */

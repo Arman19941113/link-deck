@@ -4,7 +4,7 @@ import { isCloudDeck } from '@/domain/deck/cloud-deck'
 import { createDefaultDeck, createEmptyPersistedDeck } from '@/domain/deck/default-data'
 import { createStoredIconFile, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
 import { createDeckBackupPayload, parseDeckBackupPayload } from '../deck-backup'
-import { dataIconFile, fromCloudDeck, normalizeDeckIcons, toCloudDeck, validateIconFile } from './icons'
+import { dataIconFile, fromCloudDeck, normalizeDeckIcons, toCloudDeck, validateIconFile, verifiedBlob } from './icons'
 
 const inlineSvg = 'data:image/svg+xml;charset=UTF-8,%3Csvg%2F%3E'
 const base64Svg = 'data:image/svg+xml;base64,PHN2Zy8+'
@@ -36,7 +36,7 @@ it.each(['local', 'cloud'])('imports inline icons from a portable backup in %s m
   }
 })
 
-describe('cloud snapshots', () => {
+describe('cloud deck conversion', () => {
   it('converts inline images, keeps existing files and restores MIME types from opaque R2 downloads', async () => {
     const local = createDefaultDeck()
     local.links[0].icon = { type: 'url', url: inlineSvg }
@@ -57,7 +57,9 @@ describe('cloud snapshots', () => {
     expect(Object.keys(snapshot).sort()).toEqual(['categories', 'iconFiles', 'links', 'schemaVersion'])
     expect(snapshot.iconFiles[0]).not.toHaveProperty('blob')
     expect(JSON.stringify(snapshot)).not.toContain('data:')
-    const load = vi.fn(async () => new Blob(['<svg/>'], { type: 'application/octet-stream' }))
+    const load = vi.fn(async () =>
+      verifiedBlob(new Blob(['<svg/>'], { type: 'application/octet-stream' }), snapshot.iconFiles[0]),
+    )
     const restored = await fromCloudDeck(snapshot, load)
     expect(load).toHaveBeenCalledTimes(1)
     expect(restored.iconFiles[0].blob.type).toBe('image/svg+xml')
@@ -72,32 +74,14 @@ describe('cloud snapshots', () => {
     const files = new Map(snapshot.iconFiles.map(({ sha256 }, i) => [sha256, deck.iconFiles[i].blob]))
     let active = 0
     let peak = 0
-    const restored = await fromCloudDeck(snapshot, async hash => {
+    const restored = await fromCloudDeck(snapshot, async ({ sha256 }) => {
       active++
       peak = Math.max(peak, active)
       await Promise.resolve()
       active--
-      return files.get(hash)!
+      return files.get(sha256)!
     })
     expect(peak).toBe(4)
-    expect(await toCloudDeck(restored)).toEqual(snapshot)
-  })
-
-  it('reuses verified local bytes by digest and downloads changed or corrupted files', async () => {
-    const deck = createDefaultDeck()
-    deck.iconFiles = [svgIcon('a'), svgIcon('b'), svgIcon('c')]
-    const snapshot = await toCloudDeck(deck)
-    const local = [
-      { ...svgIcon('a'), name: 'old-name.svg' },
-      { ...deck.iconFiles[1], blob: svgIcon('x').blob },
-      { ...deck.iconFiles[2], blob: new Blob(['invalid']) },
-    ]
-    const load = vi.fn(
-      async (hash: string) => deck.iconFiles[snapshot.iconFiles.findIndex(f => f.sha256 === hash)].blob,
-    )
-    const restored = await fromCloudDeck(snapshot, load, local)
-    expect(load).toHaveBeenCalledTimes(2)
-    expect(load).not.toHaveBeenCalledWith(snapshot.iconFiles[0].sha256)
     expect(await toCloudDeck(restored)).toEqual(snapshot)
   })
 
@@ -119,12 +103,12 @@ describe('cloud snapshots', () => {
     }
   })
 
-  it('refuses incorrect icon digests and sizes before replacing local data', async () => {
+  it('refuses incorrect icon digests and sizes when reading a cloud deck', async () => {
     const deck = createDefaultDeck()
     deck.iconFiles = [createStoredIconFile(await dataIconFile(inlineSvg))]
     const snapshot = await toCloudDeck(deck)
     for (const content of ['<svg >', '<svg></svg>']) {
-      await expect(fromCloudDeck(snapshot, async () => new Blob([content]))).rejects.toMatchObject({
+      await expect(verifiedBlob(new Blob([content]), snapshot.iconFiles[0])).rejects.toMatchObject({
         code: 'invalidIconFile',
       })
     }
@@ -132,7 +116,7 @@ describe('cloud snapshots', () => {
     await expect(normalizeDeckIcons(deck)).rejects.toMatchObject({ code: 'invalidIconFile' })
   })
 
-  it('counts UTF-8 bytes when enforcing the snapshot limit', async () => {
+  it('counts UTF-8 bytes when enforcing the import limit', async () => {
     const deck = createDefaultDeck()
     deck.links[0].note = '字'.repeat(640_000)
     await expect(toCloudDeck(deck)).rejects.toMatchObject({ code: 'cloudDeckTooLarge' })

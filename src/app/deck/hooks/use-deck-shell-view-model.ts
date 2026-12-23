@@ -1,5 +1,6 @@
 // Composes deck runtime state, visible selectors, and deck actions for the app shell.
 
+import { useSiteDeck } from './use-site-deck'
 import { useDeckRuntimeState } from './use-deck-runtime-state'
 import { useDeckActions, type DeckActions } from './use-deck-actions'
 import { useDeckLifecycle } from './use-deck-lifecycle'
@@ -16,31 +17,31 @@ type DeckShellViewModel = {
   displaySize: DisplaySize
   sortMode: SortMode
   query: string
+  saving: boolean
   initialized: boolean
   error: string | null
   filteredSections: VisibleCategorySection[]
   setQuery: (query: string) => void
 } & DeckActions
 
-/** Creates the deck model consumed directly by the app shell. */
+const useDeckData = __CLOUD_ENABLED__ ? useSiteDeck : useLocalDeck
+
 export function useDeckShellViewModel(language: AppLanguage): DeckShellViewModel {
+  const model = useDeckData(language)
+  const filteredSections = useVisibleDeckSections(model)
+  return { ...model, filteredSections }
+}
+
+function useLocalDeck(language: AppLanguage) {
   const runtimeState = useDeckRuntimeState()
 
   useDeckLifecycle({
-    applyDeckDataPatch: runtimeState.applyDeckDataPatch,
     applyLoadedDeckSnapshot: runtimeState.applyLoadedDeckSnapshot,
     language,
     setError: runtimeState.setError,
     setInitialized: runtimeState.setInitialized,
   })
 
-  const filteredSections = useVisibleDeckSections({
-    categories: runtimeState.categories,
-    links: runtimeState.links,
-    query: runtimeState.query,
-    sortMode: runtimeState.sortMode,
-    setError: runtimeState.setError,
-  })
   const actions = useDeckActions({
     categoriesRef: runtimeState.categoriesRef,
     linksRef: runtimeState.linksRef,
@@ -57,7 +58,8 @@ export function useDeckShellViewModel(language: AppLanguage): DeckShellViewModel
     query: runtimeState.query,
     initialized: runtimeState.initialized,
     error: runtimeState.error,
-    filteredSections,
+    saving: false,
+    setError: runtimeState.setError,
     setQuery: runtimeState.setQuery,
     ...actions,
   }

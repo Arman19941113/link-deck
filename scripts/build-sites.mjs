@@ -34,6 +34,8 @@ for (const file of readdirSync(client, { recursive: true, withFileTypes: true })
 await build({
   configFile: false,
   publicDir: false,
+  // Sites deploys the Worker entry without a node_modules directory.
+  ssr: { noExternal: true },
   define: { __SITE_ASSETS__: JSON.stringify(assets) },
   build: {
     target: 'es2023',

@@ -20,6 +20,9 @@ export type UpsertLinkInput = {
   iconFile?: File | null
 }
 
+export type LinkFields = Pick<SavedLink, 'categoryId' | 'name' | 'url' | 'note' | 'icon'>
+export type LinkPatch = Partial<Omit<LinkFields, 'note'>> & { note?: string | null }
+
 type LinkUpsertPlan = {
   link: SavedLink
   changedLinks: SavedLink[]
@@ -28,7 +31,7 @@ type LinkUpsertPlan = {
 }
 
 type LinkUpsertPlanInput = {
-  input: UpsertLinkInput
+  input: UpsertLinkInput | { id: string; patch: LinkPatch }
   latestCategories: Category[]
   latestLinks: SavedLink[]
   createLinkId: () => string
@@ -45,34 +48,32 @@ export function createLinkUpsertPlan({
   createLinkId,
   now = new Date().toISOString(),
 }: LinkUpsertPlanInput): LinkUpsertPlan {
-  const name = normalizeRequiredName(input.name, 'linkTitleRequired')
-  const normalizedUrl = normalizeLinkUrl(input.url)
+  const existingLink = input.id ? latestLinks.find(link => link.id === input.id) : undefined
+  if (input.id && !existingLink) throw new DeckError('linkNotFound')
 
-  if (!normalizedUrl) {
-    throw new DeckError('invalidLinkUrl')
-  }
-
-  if (!latestCategories.some(category => category.id === input.categoryId)) {
+  // A partial update must leave imported values exactly as they were, including
+  // whitespace in notes and non-canonical but valid URLs.
+  const fields = 'patch' in input ? input.patch : input
+  const name = fields.name === undefined ? existingLink?.name : normalizeRequiredName(fields.name, 'linkTitleRequired')
+  const normalizedUrl = fields.url === undefined ? existingLink?.url : normalizeLinkUrl(fields.url)
+  const categoryId = fields.categoryId ?? existingLink?.categoryId
+  if (!name) throw new DeckError('linkTitleRequired')
+  if (!normalizedUrl) throw new DeckError('invalidLinkUrl')
+  if (!categoryId || !latestCategories.some(category => category.id === categoryId)) {
     throw new DeckError('invalidLinkCategory')
   }
 
-  const existingLink = input.id ? latestLinks.find(link => link.id === input.id) : undefined
-
-  if (input.id && !existingLink) {
-    throw new DeckError('linkNotFound')
-  }
-
-  const nextIcon = input.icon ?? existingLink?.icon ?? EMPTY_ICON
+  const nextIcon = fields.icon ?? existingLink?.icon ?? EMPTY_ICON
   const previousLocalIconId = getLocalIconId(existingLink?.icon)
   const nextLocalIconId = getLocalIconId(nextIcon)
-  const note = input.note?.trim() || undefined
+  const note = 'patch' in input && fields.note === undefined ? existingLink?.note : fields.note?.trim() || undefined
   let nextLink: SavedLink
   let changedLinks: SavedLink[]
 
   if (existingLink) {
     nextLink = {
       ...existingLink,
-      categoryId: input.categoryId,
+      categoryId,
       name,
       url: normalizedUrl,
       note,
@@ -80,7 +81,7 @@ export function createLinkUpsertPlan({
       updatedAt: now,
     }
 
-    if (existingLink.categoryId === input.categoryId) {
+    if (existingLink.categoryId === categoryId) {
       changedLinks = [nextLink]
     } else {
       const editedInSourceCategory = {
@@ -91,8 +92,9 @@ export function createLinkUpsertPlan({
       const movedLinks = moveLinkWithReorderedSiblings(
         linksWithEdit,
         existingLink.id,
-        input.categoryId,
-        latestLinks.filter(link => link.categoryId === input.categoryId).length,
+        categoryId,
+        latestLinks.filter(link => link.categoryId === categoryId).length,
+        now,
       )
 
       nextLink = movedLinks.find(link => link.id === existingLink.id) ?? nextLink
@@ -101,12 +103,12 @@ export function createLinkUpsertPlan({
   } else {
     nextLink = {
       id: createLinkId(),
-      categoryId: input.categoryId,
+      categoryId,
       name,
       url: normalizedUrl,
       note,
       icon: nextIcon,
-      order: getNextLinkOrder(latestLinks, input.categoryId),
+      order: getNextLinkOrder(latestLinks, categoryId),
       createdAt: now,
       updatedAt: now,
     }

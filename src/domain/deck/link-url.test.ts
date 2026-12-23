@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vite-plus/test'
 
-import { getLinkDomainKeywords } from './link-url'
+import { getLinkDomainKeywords } from './link-domain-keywords'
 
 describe('getLinkDomainKeywords', () => {
   it.each([

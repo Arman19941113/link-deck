@@ -53,6 +53,8 @@ export function createPostDeleteLinkCardFocus(currentTarget: HTMLElement): () =>
 
   return () => {
     requestAnimationFrame(() => {
+      // A follow-up shortcut must act on the user's new selection.
+      if (document.activeElement !== document.body && document.activeElement !== currentTarget) return
       const card = fallbackLinkId ? getLinkCardById(fallbackLinkId) : null
 
       card?.focus({ preventScroll: true })

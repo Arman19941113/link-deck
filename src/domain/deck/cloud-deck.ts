@@ -1,11 +1,12 @@
 import { getDeckIntegrityIssue, isCategory, isRecord, isSavedLink, isTimestamp } from './deck-guards'
 import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from './link-icons'
 import type { Category, SavedLink, StoredIconFile } from './types'
+import type { SavedLinkIcon } from './icon-types'
 
-// Leave space for the other columns under D1's 2,000,000-byte row limit.
+// Bound the size of a single import, independently of the number of rows in D1.
 export const MAX_CLOUD_DECK_BYTES = 1_900_000
 
-type CloudIconFile = Omit<StoredIconFile, 'blob'> & { sha256: string }
+export type CloudIconFile = Omit<StoredIconFile, 'blob'> & { sha256: string }
 
 export type CloudDeck = {
   schemaVersion: 1
@@ -40,7 +41,7 @@ export function isCloudDeck(value: unknown): value is CloudDeck {
   return getDeckIntegrityIssue(categories, links, iconFiles) === null
 }
 
-function isCloudLink(link: unknown): link is SavedLink {
+export function isCloudLink(link: unknown): link is SavedLink {
   if (
     !isSavedLink(link) ||
     !onlyKeys(link, 'id', 'categoryId', 'name', 'url', 'note', 'icon', 'order', 'createdAt', 'updatedAt') ||
@@ -48,7 +49,10 @@ function isCloudLink(link: unknown): link is SavedLink {
   )
     return false
 
-  const { icon } = link
+  return isCloudIcon(link.icon)
+}
+
+export function isCloudIcon(icon: SavedLinkIcon) {
   switch (icon.type) {
     case 'auto':
       return onlyKeys(icon, 'type')
@@ -61,7 +65,7 @@ function isCloudLink(link: unknown): link is SavedLink {
   }
 }
 
-function isCloudIconFile(file: unknown): file is CloudIconFile {
+export function isCloudIconFile(file: unknown): file is CloudIconFile {
   return (
     isRecord(file) &&
     onlyKeys(file, 'id', 'name', 'mimeType', 'size', 'createdAt', 'sha256') &&
