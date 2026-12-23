@@ -13,7 +13,7 @@ applyAppearancePreference(
 )
 
 const root = createRoot(document.getElementById('root')!)
-if (import.meta.env.VITE_STORAGE_MODE === 'cloud' && (!siteUserId || sessionEnded?.aborted)) {
+if (sessionEnded && (!siteUserId || sessionEnded.aborted)) {
   showSignIn()
 } else {
   sessionEnded?.addEventListener('abort', showSignIn, { once: true })

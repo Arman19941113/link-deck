@@ -43,7 +43,7 @@ describe.each(actions)('whole-deck %s', action => {
     const cause = new DOMException('Storage full', 'QuotaExceededError')
     vi.mocked(deckPersistenceService.replaceDeck).mockRejectedValueOnce(cause)
 
-    await expect(run()).rejects.toMatchObject({ cause })
+    await expect(run()).rejects.toMatchObject({ code: 'writeFailed', cause })
     expect(applyDeckDataPatch).not.toHaveBeenCalled()
     expect(setError).not.toHaveBeenCalled()
   })

@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import i18n from '@/i18n'
-import { MAX_ICON_FILE_SIZE } from './constants'
+import { MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
 import { useLinkEditorForm } from './use-link-editor-form'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
@@ -25,7 +25,7 @@ describe('useLinkEditorForm', () => {
   })
 
   afterEach(() => {
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   })
 
   it('submits a new link with fallback name and default category', async () => {
@@ -247,7 +247,7 @@ describe('useLinkEditorForm', () => {
   })
 
   it.each(['local', 'cloud'])('submits an inline SVG in %s mode', async mode => {
-    vi.stubEnv('VITE_STORAGE_MODE', mode)
+    vi.stubGlobal('__CLOUD_ENABLED__', mode === 'cloud')
     const url = 'data:image/svg+xml,%3Csvg%2F%3E'
     const { form, upsertLink } = renderLinkEditorForm()
 
@@ -271,7 +271,7 @@ describe('useLinkEditorForm', () => {
     ['data:image/png;base64,YWJj', 'linkEditor.errors.invalidIconFile'],
     ['ftp://example.com/abc.svg', 'linkEditor.errors.invalidIconUrl'],
   ])('rejects an unsyncable icon URL %s without discarding the form', async (url, errorKey) => {
-    vi.stubEnv('VITE_STORAGE_MODE', 'cloud')
+    vi.stubGlobal('__CLOUD_ENABLED__', true)
     const { form, onOpenChange, upsertLink } = renderLinkEditorForm()
 
     act(() => {
@@ -359,6 +359,24 @@ describe('useLinkEditorForm', () => {
         iconFile,
       }),
     )
+  })
+
+  it('keeps the editor open when a Sites upload has a valid MIME type but invalid image bytes', async () => {
+    vi.stubGlobal('__CLOUD_ENABLED__', true)
+    const { form, onOpenChange, upsertLink } = renderLinkEditorForm()
+    const file = new File(['not an image'], 'broken.svg', { type: 'image/svg+xml' })
+
+    act(() => {
+      form.current.setUrl('https://example.com/')
+      form.current.handleIconModeChange('file')
+      form.current.handleIconFileChange(createFileInputChange(file))
+    })
+    await submit(form.current.handleSubmit)
+
+    expect(upsertLink).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(form.current.currentFileLabel).toBe(file.name)
+    expect(form.current.error).toBe(i18n.t('linkEditor.errors.invalidIconFile'))
   })
 
   it('keeps an existing file icon when editing without choosing a replacement', async () => {

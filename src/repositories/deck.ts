@@ -4,11 +4,11 @@ import { createDefaultDeck } from '@/domain/deck/default-data'
 import { assemblePersistedDeck } from '@/domain/deck/persisted-deck'
 import type { PersistedAppState } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
-import { cloudEnabled, dbPromise, queuePutRecords, writeDeckChange, type DeckTransaction } from './schema'
+import { dbPromise, queuePutRecords, writeDeckChange, type DeckTransaction } from './schema'
 
 /** Sites checks for a remote deck before seeding examples on a new device. */
 export async function loadDeck(language: AppLanguage): Promise<PersistedAppState> {
-  if (!cloudEnabled) {
+  if (!__CLOUD_ENABLED__) {
     await seedIfEmpty(language)
   }
 

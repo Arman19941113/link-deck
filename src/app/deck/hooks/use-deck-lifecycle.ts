@@ -1,7 +1,6 @@
 // Loads persisted deck data on startup.
 
 import { useEffect, useRef } from 'react'
-import i18n from '@/i18n'
 
 import { getDeckActionErrorMessage } from './deck-action-utils'
 import type { DeckDataSnapshot } from './use-deck-runtime-state'
@@ -33,8 +32,8 @@ export function useDeckLifecycle({
 
     async function load(): Promise<void> {
       try {
-        if (import.meta.env.VITE_STORAGE_MODE === 'cloud') {
-          const { startDeckSync } = await import('@/services/deck-sync')
+        if (__CLOUD_ENABLED__) {
+          const { startDeckSync } = await import('@/services/cloud/sync')
           if (canceled) return
           stopSync = startDeckSync(
             initialLanguageRef.current,
@@ -43,12 +42,7 @@ export function useDeckLifecycle({
               setInitialized(true)
               setError(null)
             },
-            error => {
-              const message = getDeckActionErrorMessage(error)
-              if (message === 'Sign in required') setError(i18n.t('deck.errors.syncSignIn'))
-              else if (message === 'Cloud deck is too large') setError(i18n.t('deck.errors.syncTooLarge'))
-              else setError(i18n.t('deck.errors.syncFailed'))
-            },
+            error => setError(getDeckActionErrorMessage(error, 'sync')),
           )
           return
         }
@@ -66,10 +60,10 @@ export function useDeckLifecycle({
         setError(null)
       } catch (loadError) {
         if (!canceled) {
-          setError(getDeckActionErrorMessage(loadError))
+          setError(getDeckActionErrorMessage(loadError, __CLOUD_ENABLED__ ? 'sync' : 'action'))
         }
       } finally {
-        if (!canceled && import.meta.env.VITE_STORAGE_MODE !== 'cloud') {
+        if (!canceled && !__CLOUD_ENABLED__) {
           setInitialized(true)
         }
       }

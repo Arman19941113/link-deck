@@ -5,22 +5,16 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import {
-  ACCEPTED_ICON_MIME_TYPES,
-  formatFileSize,
-  getFallbackLinkName,
-  getInitialIconMode,
-  MAX_ICON_FILE_SIZE,
-  type IconMode,
-} from './constants'
+import { formatFileSize, getFallbackLinkName, getInitialIconMode, type IconMode } from './constants'
+import { getDeckActionErrorMessage } from '@/app/deck/hooks/deck-action-utils'
 import { DEFAULT_BUILTIN_ICON, findBuiltinIconByNameKeywords } from '@/components/builtin-icon/builtin-icon-registry'
 import { DEFAULT_CATEGORY_ID, sortCategoriesByOrder } from '@/domain/deck/categories'
-import { isWebUrl } from '@/domain/deck/cloud-deck'
 import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
+import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
 import { getLinkDomainKeywords } from '@/domain/deck/link-url'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
-import { dataIconFile, validateIconFile } from '@/services/cloud-icons'
+import { prepareLinkIcon } from '@/services/cloud/icons'
 
 type BuiltinIconValue = Extract<SavedLinkIcon, { type: 'builtin' }>
 
@@ -280,41 +274,22 @@ export function useLinkEditorForm({
     setError(null)
 
     try {
-      let icon = createSubmittedIcon(submittedIconMode, trimmedIconUrl, submittedBuiltinIcon, link)
-      let submittedFile = submittedIconMode === 'file' ? iconFile : null
-
-      if (import.meta.env.VITE_STORAGE_MODE === 'cloud') {
-        if (submittedFile) {
-          await validateIconFile(submittedFile)
-        } else if (icon?.type === 'url' && /^data:/i.test(icon.url)) {
-          submittedFile = await dataIconFile(icon.url)
-          icon = undefined
-        } else if (icon?.type === 'url' && !isWebUrl(icon.url)) {
-          showError(t('linkEditor.errors.invalidIconUrl'))
-          return
-        }
-      }
-
+      const preparedIcon = await prepareLinkIcon(
+        createSubmittedIcon(submittedIconMode, trimmedIconUrl, submittedBuiltinIcon, link),
+        submittedIconMode === 'file' ? iconFile : null,
+      )
       const savedLink = await upsertLink({
         id: link?.id,
         categoryId: selectedCategoryId,
         name: trimmedName,
         url: trimmedUrl,
         note,
-        icon,
-        iconFile: submittedFile,
+        ...preparedIcon,
       })
       onSavedLink?.(savedLink, link ? 'edit' : 'add')
       onOpenChange(false)
     } catch (saveError) {
-      const message = getEditorErrorMessage(saveError, t('linkEditor.errors.saveFailed'))
-      if (message === 'Invalid icon file') {
-        showError(t('linkEditor.errors.invalidIconFile'))
-      } else if (message === 'Icon file is too large') {
-        showError(t('linkEditor.errors.iconFileTooLarge'))
-      } else {
-        showError(message)
-      }
+      showError(getDeckActionErrorMessage(saveError, 'save'))
     } finally {
       setIsSaving(false)
     }
@@ -387,8 +362,4 @@ function createSubmittedIcon(
   }
 
   return undefined
-}
-
-function getEditorErrorMessage(error: unknown, fallbackMessage: string): string {
-  return error instanceof Error ? error.message : fallbackMessage
 }

@@ -30,7 +30,7 @@ describe('deck backup payloads', () => {
       },
     })
     expect(payload.exportedAt).toEqual(expect.any(String))
-    expect(blobCodec.encodeBlob).toHaveBeenCalledWith(expect.any(Blob), 'Icon file export failed')
+    expect(blobCodec.encodeBlob).toHaveBeenCalledWith(expect.any(Blob))
   })
 
   it('parses a valid backup and decodes icon file data URLs', async () => {
@@ -52,16 +52,13 @@ describe('deck backup payloads', () => {
       ],
     })
     expect(parsedDeck.iconFiles[0]?.blob).toBeInstanceOf(Blob)
-    expect(blobCodec.decodeDataUrl).toHaveBeenCalledWith(
-      'data:image/svg+xml;base64,PHN2Zy8+',
-      'Imported icon file could not be read',
-    )
+    expect(blobCodec.decodeDataUrl).toHaveBeenCalledWith('data:image/svg+xml;base64,PHN2Zy8+')
   })
 
   it('rejects malformed JSON and non-Link Deck backups', async () => {
-    await expect(parseDeckBackupPayload('{broken', blobCodec)).rejects.toThrow('Import file is not valid JSON')
-    await expect(parseDeckBackupPayload(JSON.stringify({ app: 'other', version: 1 }), blobCodec)).rejects.toThrow(
-      'Import file is not a Link Deck backup',
+    await expect(parseDeckBackupPayload('{broken', blobCodec)).rejects.toMatchObject({ code: 'invalidBackupJson' })
+    await expect(parseDeckBackupPayload(JSON.stringify({ app: 'other', version: 1 }), blobCodec)).rejects.toMatchObject(
+      { code: 'unrecognizedBackup' },
     )
   })
 
@@ -73,9 +70,9 @@ describe('deck backup payloads', () => {
     iconFiles.push(iconFiles[0])
 
     const parse = () => parseDeckBackupPayload(JSON.stringify(backup), blobCodec)
-    await expect(parse()).rejects.toThrow('Import file contains duplicate links')
+    await expect(parse()).rejects.toMatchObject({ code: 'duplicateLinks' })
     links.pop()
-    await expect(parse()).rejects.toThrow('Import file contains duplicate icon files')
+    await expect(parse()).rejects.toMatchObject({ code: 'duplicateIcons' })
     expect(blobCodec.decodeDataUrl).not.toHaveBeenCalled()
   })
 
@@ -94,15 +91,11 @@ describe('deck backup payloads', () => {
       ],
     })
 
-    await expect(parseDeckBackupPayload(duplicateCategories, blobCodec)).rejects.toThrow(
-      'Import file contains duplicate categories',
-    )
-    await expect(parseDeckBackupPayload(missingCategory, blobCodec)).rejects.toThrow(
-      'Import file contains links for missing categories',
-    )
-    await expect(parseDeckBackupPayload(missingIcon, blobCodec)).rejects.toThrow(
-      'Import file contains links with missing icon files',
-    )
+    await expect(parseDeckBackupPayload(duplicateCategories, blobCodec)).rejects.toMatchObject({
+      code: 'duplicateCategories',
+    })
+    await expect(parseDeckBackupPayload(missingCategory, blobCodec)).rejects.toMatchObject({ code: 'missingCategory' })
+    await expect(parseDeckBackupPayload(missingIcon, blobCodec)).rejects.toMatchObject({ code: 'missingIcon' })
   })
 })
 

@@ -14,7 +14,7 @@ import {
 import type { DeleteCategoryLinksStrategy } from '@/domain/deck/category-delete-changes'
 import { reorderCategories } from '@/domain/deck/reorder'
 import type { Category, SavedLink } from '@/domain/deck/types'
-import { getSettingsDialogErrorMessage } from '../utils/settings-errors'
+import { getDeckActionErrorMessage } from '@/app/deck/hooks/deck-action-utils'
 import type { SettingsErrorController } from './use-settings-error'
 
 type DeleteMode = DeleteCategoryLinksStrategy['mode']
@@ -281,7 +281,7 @@ export function useCategorySettingsViewModel({
       settingsError.clearError()
       return true
     } catch (actionError) {
-      settingsError.showError(getSettingsDialogErrorMessage(actionError, t))
+      settingsError.showError(getDeckActionErrorMessage(actionError))
       return false
     }
   }

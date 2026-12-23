@@ -1,8 +1,9 @@
+import { DeckError } from '@/domain/deck/deck-error'
 import type { CloudDeck } from '@/domain/deck/cloud-deck'
 import type { StoredIconFile } from '@/domain/deck/types'
 import { endSiteSession, isSessionRejected, siteUserId } from '@/lib/site-user'
 import type { SyncSnapshot } from '@/repositories/sync'
-import { fromCloudDeck, toCloudDeck } from './cloud-icons'
+import { fromCloudDeck, toCloudDeck } from './icons'
 
 export async function downloadDeck(revision: number, localFiles: StoredIconFile[]) {
   const response = await request(`/api/deck?revision=${revision}`)
@@ -13,7 +14,7 @@ export async function downloadDeck(revision: number, localFiles: StoredIconFile[
     result.revision < 0 ||
     (result.revision === 0) !== (result.deck === null)
   ) {
-    throw new Error('Invalid deck version')
+    throw new DeckError('invalidDeckVersion')
   }
   const deck =
     result.deck &&
@@ -40,15 +41,15 @@ export async function prepareUpload({ deck, state }: SyncSnapshot) {
       const { missing }: { missing: string[] } = await response.json()
       for (const hash of missing) {
         const blob = files.get(hash)
-        if (!blob) throw new Error('Unknown icon')
+        if (!blob) throw new DeckError('unknownCloudIcon')
         await request('/api/icons/' + hash, { method: 'PUT', body: blob, keepalive: leaving })
       }
       response = await put()
     }
-    if (!response.ok) throw new Error('Missing icon')
+    if (!response.ok) throw new DeckError('missingCloudIcon')
     const result: { revision: number; applied: boolean } = await response.json()
     if (!Number.isSafeInteger(result.revision) || result.revision < 1 || typeof result.applied !== 'boolean') {
-      throw new Error('Invalid upload result')
+      throw new DeckError('invalidUploadResult')
     }
     return result.applied ? result.revision : null
   }
@@ -64,9 +65,9 @@ async function request(path: string, init?: RequestInit) {
   })
   if (isSessionRejected(response)) {
     endSiteSession()
-    throw new Error('Sign in required')
+    throw new DeckError('signInRequired')
   }
-  if (response.status === 413) throw new Error('Cloud deck is too large')
+  if (response.status === 413) throw new DeckError('cloudDeckTooLarge')
   if (response.ok || response.status === 304 || (response.status === 422 && path === '/api/deck')) return response
-  throw new Error('Sync failed')
+  throw new DeckError('syncFailed')
 }

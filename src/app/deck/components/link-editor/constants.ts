@@ -1,12 +1,11 @@
 // Shares link editor icon validation limits and small formatting helpers.
 
+import { ACCEPTED_ICON_MIME_TYPES } from '@/domain/deck/link-icons'
 import type { SavedLink } from '@/domain/deck/types'
-
-export { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '@/domain/deck/cloud-deck'
 
 export type IconMode = 'auto' | 'builtin' | 'url' | 'file'
 
-export const ICON_FILE_ACCEPT = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml'
+export const ICON_FILE_ACCEPT = ['.png', '.jpg', '.jpeg', '.webp', '.svg', ...ACCEPTED_ICON_MIME_TYPES].join(',')
 
 const EXPLICIT_HTTP_SCHEME = /^https?:\/\//i
 

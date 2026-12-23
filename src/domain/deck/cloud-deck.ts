@@ -1,8 +1,7 @@
 import { getDeckIntegrityIssue, isCategory, isRecord, isSavedLink, isTimestamp } from './deck-guards'
+import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from './link-icons'
 import type { Category, SavedLink, StoredIconFile } from './types'
 
-export const MAX_ICON_FILE_SIZE = 1024 * 1024
-export const ACCEPTED_ICON_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'])
 // Leave space for the other columns under D1's 2,000,000-byte row limit.
 export const MAX_CLOUD_DECK_BYTES = 1_900_000
 

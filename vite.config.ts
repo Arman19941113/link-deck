@@ -12,6 +12,8 @@ const appThemeColor = '#f5f1ec'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Inline the flag so the Pages build can omit the dynamic sync import entirely.
+  define: { __CLOUD_ENABLED__: cloud },
   run: {
     tasks: {
       // Captures the README preview screenshots

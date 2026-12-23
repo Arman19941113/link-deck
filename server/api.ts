@@ -1,12 +1,6 @@
-import {
-  ACCEPTED_ICON_MIME_TYPES,
-  isCloudDeck,
-  matchesIconType,
-  MAX_CLOUD_DECK_BYTES,
-  MAX_ICON_FILE_SIZE,
-  type CloudDeck,
-} from '../src/domain/deck/cloud-deck'
+import { isCloudDeck, matchesIconType, MAX_CLOUD_DECK_BYTES, type CloudDeck } from '../src/domain/deck/cloud-deck'
 import { isRecord } from '../src/domain/deck/deck-guards'
+import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '../src/domain/deck/link-icons'
 
 interface Statement {
   bind(...params: (string | number)[]): Statement

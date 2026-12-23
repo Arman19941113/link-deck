@@ -4,7 +4,7 @@ import { type ChangeEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
-import { getImportErrorToastMessage, getSettingsDialogErrorMessage } from '../utils/settings-errors'
+import { getDeckActionErrorMessage } from '@/app/deck/hooks/deck-action-utils'
 import type { DataBusyAction, DestructiveDataAction } from '../types'
 import type { AppLanguage } from '@/domain/settings/language'
 
@@ -67,7 +67,7 @@ export function useSettingsBackupActions({
       clearError()
       toast.success(t('settings.toasts.backupExported'))
     } catch (exportError) {
-      showError(getSettingsDialogErrorMessage(exportError, t))
+      showError(getDeckActionErrorMessage(exportError))
     } finally {
       setBusyAction(null)
     }
@@ -101,7 +101,7 @@ export function useSettingsBackupActions({
       setBusyAction(null)
       onClose()
     } catch (importError) {
-      toast.error(getImportErrorToastMessage(importError, t), { id: 'backup-import-error' })
+      toast.error(getDeckActionErrorMessage(importError, 'import'), { id: 'backup-import-error' })
       setBusyAction(null)
     }
   }
@@ -138,7 +138,7 @@ export function useSettingsBackupActions({
       setBusyAction(null)
       onClose()
     } catch (dataError) {
-      showError(getSettingsDialogErrorMessage(dataError, t))
+      showError(getDeckActionErrorMessage(dataError))
       setBusyAction(null)
     }
   }

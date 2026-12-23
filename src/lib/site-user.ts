@@ -2,7 +2,7 @@ import { siteSignInPath } from './site-sign-in'
 import { readLocalStorageJsonOrString, writeLocalStorageJson } from './local-storage'
 
 const OFFLINE_USER = 'link-deck.offline-user'
-const session = import.meta.env.VITE_STORAGE_MODE === 'cloud' ? new AbortController() : null
+const session = __CLOUD_ENABLED__ ? new AbortController() : null
 
 // Resolve the account before the startup snapshot and IndexedDB select their namespaces.
 export const siteUserId = session ? await resolveSiteUser() : ''

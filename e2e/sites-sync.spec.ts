@@ -39,35 +39,27 @@ const test = base.extend<{ site: string }>({
   },
 })
 
-test('redirects anonymous page visits to Sites sign-in but keeps APIs and assets protected', async ({
-  request,
-  site,
-}) => {
-  const options = { headers: { 'oai-authenticated-user-id': '' }, maxRedirects: 0 }
-  for (const path of ['/', '/index.html?q=one%20two&return_to=https://example.org']) {
-    const response = await request.get(site + path, options)
-    expect(response.status()).toBe(302)
-    expect(response.headers().location).toBe('/signin-with-chatgpt?return_to=' + encodeURIComponent(path))
-    expect(response.headers()['cache-control']).toBe('no-store')
-  }
-  for (const path of ['/api/session', '/api/deck', '/sw.js']) {
-    expect((await request.get(site + path, options)).status()).toBe(401)
-  }
-})
-
-test('syncs a data URL as a file after 10 seconds and restores it in another browser', async ({
+test('waits 10 seconds after the last edit and syncs inline icons as files across devices', async ({
   browser,
   page,
   request,
   site,
 }) => {
-  await openDefaultDeck(page, site)
+  await page.clock.install()
+  const github = await openDefaultDeck(page, site)
+  expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
+
+  await github.press('Control+Shift+Backspace')
+  await expect(page.getByText('Deleted "GitHub"')).toBeVisible()
+  // A second edit inside the debounce window must restart the full 10 seconds.
+  await page.clock.pauseAt(Date.now() + 5_000)
+  await addLink(page, 'Shared')
+  await page.clock.runFor(9_999)
   expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
 
   const uploaded = waitForUpload(page, site)
-  const started = await addLink(page, 'Shared')
+  await page.clock.runFor(1)
   await uploaded
-  expect(Date.now() - started).toBeGreaterThanOrEqual(10_000)
   const snapshot = await readCloudDeck(request, site)
   expect(snapshot).toMatchObject({ revision: 1, deck: { iconFiles: [{ sha256: expect.any(String) }] } })
   expect(JSON.stringify(snapshot.deck)).not.toContain('data:image')
@@ -76,6 +68,7 @@ test('syncs a data URL as a file after 10 seconds and restores it in another bro
   await second.route(/^https:\/\//, route => route.abort())
   await second.goto(site)
   await expect(fileIcon(second, 'Shared')).toBeVisible()
+  await expect(second.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
   await second.close()
 })
 
@@ -85,6 +78,7 @@ test('keeps offline edits through tab closure and retries on the next visit', as
   request,
   site,
 }) => {
+  await page.clock.install()
   await openDefaultDeck(page, site)
   await context.setOffline(true)
   await addLink(page, 'Pending')
@@ -94,8 +88,9 @@ test('keeps offline edits through tab closure and retries on the next visit', as
   const reopened = await context.newPage()
   await reopened.goto(site)
   await expect(fileIcon(reopened, 'Pending')).toBeVisible()
+  await reopened.clock.fastForward(10_000)
   await expect
-    .poll(() => readCloudDeck(request, site), { timeout: 15_000 })
+    .poll(() => readCloudDeck(request, site))
     .toMatchObject({
       revision: 1,
       deck: { links: expect.arrayContaining([expect.objectContaining({ name: 'Pending' })]) },
@@ -269,11 +264,14 @@ test('loads an intentionally cleared deck on a new device without seeding exampl
   browser,
   site,
 }) => {
+  await page.clock.install()
   await openDefaultDeck(page, site)
   await openDataSettings(page)
   await page.getByRole('button', { name: 'Clear data' }).click()
-  const synced = waitForUpload(page, site)
   await page.getByRole('alertdialog').getByRole('button', { name: 'Clear data' }).click()
+  await expect(page.getByText('Data cleared.', { exact: true })).toBeVisible()
+  const synced = waitForUpload(page, site)
+  await page.clock.fastForward(10_000)
   await synced
   const second = await browser.newPage()
   await second.goto(site)
@@ -334,10 +332,8 @@ async function addLink(page: Page, name: string) {
   await editor.getByRole('radio', { name: 'Image URL' }).press('Space')
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>'
   await editor.getByLabel('Icon URL').fill(`data:image/svg+xml,${encodeURIComponent(svg)}`)
-  const started = Date.now()
   await editor.getByRole('button', { name: 'Save link' }).click()
   await expect(fileIcon(page, name)).toBeVisible()
-  return started
 }
 
 function fileIcon(page: Page, name: string) {

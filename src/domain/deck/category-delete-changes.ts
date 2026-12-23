@@ -1,5 +1,6 @@
 // Computes category and link changes for a direct category deletion.
 
+import { DeckError } from './deck-error'
 import { isDefaultCategory } from './categories'
 import { getLocalIconId } from './link-icons'
 import { getNextLinkOrder } from './link-order'
@@ -40,17 +41,17 @@ export function createCategoryDeleteChanges({
   now = new Date().toISOString(),
 }: CategoryDeleteChangesInput): CategoryDeleteChanges {
   if (latestCategories.length <= 1) {
-    throw new Error('Keep at least one category')
+    throw new DeckError('cannotDeleteLastCategory')
   }
 
   const category = latestCategories.find(categoryItem => categoryItem.id === categoryId)
 
   if (!category) {
-    throw new Error('Category not found')
+    throw new DeckError('categoryNotFound')
   }
 
   if (isDefaultCategory(categoryId)) {
-    throw new Error('The default category cannot be deleted')
+    throw new DeckError('cannotDeleteDefaultCategory')
   }
 
   const categoryLinks = latestLinks.filter(link => link.categoryId === categoryId)
@@ -60,16 +61,16 @@ export function createCategoryDeleteChanges({
   )
 
   if (categoryLinks.length > 0 && !options) {
-    throw new Error('This category contains links. Choose whether to move or delete them.')
+    throw new DeckError('categoryHasLinks')
   }
 
   if (options?.mode === 'move-links') {
     if (options.targetCategoryId === categoryId) {
-      throw new Error('Choose another category to move links to')
+      throw new DeckError('sameMoveTarget')
     }
 
     if (!nextCategories.some(nextCategory => nextCategory.id === options.targetCategoryId)) {
-      throw new Error('Choose an existing category to move links to')
+      throw new DeckError('missingMoveTarget')
     }
 
     let order = getNextLinkOrder(latestLinks, options.targetCategoryId)

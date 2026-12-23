@@ -2,3 +2,5 @@
 
 /// <reference types="vite-plus/client" />
 /// <reference types="vite-plugin-pwa/client" />
+
+declare const __CLOUD_ENABLED__: boolean

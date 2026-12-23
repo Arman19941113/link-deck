@@ -7,6 +7,7 @@ import {
 } from '@/domain/deck/deck-backup'
 import type { PersistedAppState } from '@/domain/deck/types'
 import { blobToDataUrl, dataUrlToBlob } from './blob-data-url'
+import { normalizeDeckIcons } from './cloud/icons'
 
 const BROWSER_BLOB_CODEC = {
   encodeBlob: blobToDataUrl,
@@ -18,7 +19,8 @@ export function createDeckBackupPayload(deck: PersistedAppState): Promise<DeckBa
   return createDomainDeckBackupPayload(deck, BROWSER_BLOB_CODEC)
 }
 
-/** Parses a portable backup payload using browser data URL decoding. */
-export function parseDeckBackupPayload(json: string): Promise<PersistedAppState> {
-  return parseDomainDeckBackupPayload(json, BROWSER_BLOB_CODEC)
+/** Prepare the imported deck for the current build before replacing any local data. */
+export async function parseDeckBackupPayload(json: string): Promise<PersistedAppState> {
+  const deck = await parseDomainDeckBackupPayload(json, BROWSER_BLOB_CODEC)
+  return __CLOUD_ENABLED__ ? normalizeDeckIcons(deck) : deck
 }

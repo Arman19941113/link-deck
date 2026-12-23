@@ -3,6 +3,9 @@
 import type { SavedLinkIcon } from './icon-types'
 import type { SavedLink, StoredIconFile } from './types'
 
+export const MAX_ICON_FILE_SIZE = 1024 * 1024
+export const ACCEPTED_ICON_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'])
+
 /** Builds a link icon reference for a saved file. */
 export function createFileIcon(iconFile: StoredIconFile): SavedLinkIcon {
   return {

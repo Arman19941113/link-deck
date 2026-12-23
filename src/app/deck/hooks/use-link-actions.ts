@@ -11,7 +11,7 @@ import { createFileIcon, createStoredIconFile } from '@/domain/deck/link-icons'
 import { getNextLinkOrder } from '@/domain/deck/link-order'
 import { createLinkUpsertPlan, type UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
 import { getChangedLinks, mergeLink, mergeLinks, removeLinks } from '@/domain/deck/deck-collection'
-import { createUserFacingError } from '@/domain/deck/deck-validation'
+import { DeckError } from '@/domain/deck/deck-error'
 import { moveLinkWithReorderedSiblings } from '@/domain/deck/reorder'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import { deckPersistenceService } from '@/services/deck-persistence'
@@ -188,9 +188,9 @@ export function useLinkActions({
       const latestLinks = linksRef.current
 
       if (!latestCategories.some(category => category.id === categoryId)) {
-        const missingCategoryError = createUserFacingError(t('deck.errors.chooseExistingMoveCategory'))
+        const missingCategoryError = new DeckError('missingMoveTarget')
 
-        setError(missingCategoryError.message)
+        setError(getDeckActionErrorMessage(missingCategoryError))
         throw missingCategoryError
       }
 
@@ -199,7 +199,7 @@ export function useLinkActions({
 
       commitOptimisticDeckDataPatch({ links: nextLinks }, () => deckPersistenceService.saveLinks(changedLinks))
     },
-    [categoriesRef, commitOptimisticDeckDataPatch, linksRef, setError, t],
+    [categoriesRef, commitOptimisticDeckDataPatch, linksRef, setError],
   )
 
   return {

@@ -1,20 +1,39 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import { isCloudDeck, MAX_ICON_FILE_SIZE } from '@/domain/deck/cloud-deck'
+import { isCloudDeck } from '@/domain/deck/cloud-deck'
 import { createDefaultDeck, createEmptyPersistedDeck } from '@/domain/deck/default-data'
-import { createStoredIconFile } from '@/domain/deck/link-icons'
-import { dataIconFile, fromCloudDeck, normalizeDeckIcons, toCloudDeck, validateIconFile } from './cloud-icons'
+import { createStoredIconFile, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
+import { createDeckBackupPayload, parseDeckBackupPayload } from '../deck-backup'
+import { dataIconFile, fromCloudDeck, normalizeDeckIcons, toCloudDeck, validateIconFile } from './icons'
 
 const inlineSvg = 'data:image/svg+xml;charset=UTF-8,%3Csvg%2F%3E'
 const base64Svg = 'data:image/svg+xml;base64,PHN2Zy8+'
 
 // jsdom implements randomUUID but not SubtleCrypto.
-beforeAll(async () => {
+beforeEach(async () => {
   const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto')
   vi.stubGlobal('crypto', webcrypto)
 })
-afterAll(() => {
+afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+it.each(['local', 'cloud'])('imports inline icons from a portable backup in %s mode', async mode => {
+  vi.stubGlobal('__CLOUD_ENABLED__', mode === 'cloud')
+  const deck = createDefaultDeck()
+  deck.links[0].icon = { type: 'url', url: inlineSvg }
+  const backup = await createDeckBackupPayload(deck)
+  const imported = await parseDeckBackupPayload(JSON.stringify(backup))
+
+  if (mode === 'local') {
+    expect(imported.links[0].icon).toEqual({ type: 'url', url: inlineSvg })
+    expect(imported.iconFiles).toHaveLength(0)
+  } else {
+    expect(imported.iconFiles).toHaveLength(1)
+    const [file] = imported.iconFiles
+    expect(imported.links[0].icon).toMatchObject({ type: 'file', fileId: file.id })
+    expect(await file.blob.text()).toBe('<svg/>')
+  }
 })
 
 describe('cloud snapshots', () => {
@@ -105,16 +124,18 @@ describe('cloud snapshots', () => {
     deck.iconFiles = [createStoredIconFile(await dataIconFile(inlineSvg))]
     const snapshot = await toCloudDeck(deck)
     for (const content of ['<svg >', '<svg></svg>']) {
-      await expect(fromCloudDeck(snapshot, async () => new Blob([content]))).rejects.toThrow('Invalid icon file')
+      await expect(fromCloudDeck(snapshot, async () => new Blob([content]))).rejects.toMatchObject({
+        code: 'invalidIconFile',
+      })
     }
     deck.iconFiles[0].size++
-    await expect(normalizeDeckIcons(deck)).rejects.toThrow('Invalid icon file')
+    await expect(normalizeDeckIcons(deck)).rejects.toMatchObject({ code: 'invalidIconFile' })
   })
 
   it('counts UTF-8 bytes when enforcing the snapshot limit', async () => {
     const deck = createDefaultDeck()
     deck.links[0].note = '字'.repeat(640_000)
-    await expect(toCloudDeck(deck)).rejects.toThrow('Cloud deck is too large')
+    await expect(toCloudDeck(deck)).rejects.toMatchObject({ code: 'cloudDeckTooLarge' })
   })
 })
 
@@ -130,11 +151,11 @@ describe('icon validation', () => {
     'data:image/jpeg,not-a-jpeg',
     'data:image/svg+xml,%3Csvg%3E',
   ])('rejects non-images and invalid image data in %s', async url => {
-    await expect(dataIconFile(url)).rejects.toThrow('Invalid icon file')
+    await expect(dataIconFile(url)).rejects.toMatchObject({ code: 'invalidIconFile' })
   })
 
   it('enforces the decoded image size limit', async () => {
     const file = new File([new Uint8Array(MAX_ICON_FILE_SIZE + 1)], 'large.png', { type: 'image/png' })
-    await expect(validateIconFile(file)).rejects.toThrow('Icon file is too large')
+    await expect(validateIconFile(file)).rejects.toMatchObject({ code: 'iconFileTooLarge' })
   })
 })

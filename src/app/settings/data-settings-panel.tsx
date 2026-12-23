@@ -39,9 +39,7 @@ export function DataSettingsPanel({
         onChange={onImportFileChange}
       />
 
-      {import.meta.env.VITE_STORAGE_MODE === 'cloud' && (
-        <p className="text-sm text-muted-foreground">{t('settings.data.syncNotice')}</p>
-      )}
+      {__CLOUD_ENABLED__ && <p className="text-sm text-muted-foreground">{t('settings.data.syncNotice')}</p>}
 
       <DataSettingsActionRow title={t('settings.data.importBackup')}>
         <Button

@@ -1,10 +1,11 @@
 // Provides pure planning for adding or editing saved link records.
 
+import { DeckError } from './deck-error'
 import { moveLinkWithReorderedSiblings } from './reorder'
 import { getNextLinkOrder } from './link-order'
 import { getLocalIconId } from './link-icons'
 import { getChangedLinks } from './deck-collection'
-import { createUserFacingError, normalizeRequiredName } from './deck-validation'
+import { normalizeRequiredName } from './deck-validation'
 import { normalizeLinkUrl } from './link-url'
 import type { SavedLinkIcon } from './icon-types'
 import type { Category, SavedLink } from './types'
@@ -44,21 +45,21 @@ export function createLinkUpsertPlan({
   createLinkId,
   now = new Date().toISOString(),
 }: LinkUpsertPlanInput): LinkUpsertPlan {
-  const name = normalizeRequiredName(input.name, 'Enter a link title')
+  const name = normalizeRequiredName(input.name, 'linkTitleRequired')
   const normalizedUrl = normalizeLinkUrl(input.url)
 
   if (!normalizedUrl) {
-    throw createUserFacingError('Enter a valid http/https address')
+    throw new DeckError('invalidLinkUrl')
   }
 
   if (!latestCategories.some(category => category.id === input.categoryId)) {
-    throw createUserFacingError('Select a valid category')
+    throw new DeckError('invalidLinkCategory')
   }
 
   const existingLink = input.id ? latestLinks.find(link => link.id === input.id) : undefined
 
   if (input.id && !existingLink) {
-    throw createUserFacingError('Link not found')
+    throw new DeckError('linkNotFound')
   }
 
   const nextIcon = input.icon ?? existingLink?.icon ?? EMPTY_ICON

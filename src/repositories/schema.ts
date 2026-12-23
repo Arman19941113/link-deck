@@ -2,6 +2,7 @@
 
 import { openDB, type DBSchema, type IDBPTransaction, type StoreNames } from 'idb'
 
+import { DeckError } from '@/domain/deck/deck-error'
 import { getLinkReferenceIssue } from '@/domain/deck/deck-guards'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import { siteUserId } from '@/lib/site-user'
@@ -40,9 +41,8 @@ export type DeckTransaction<Mode extends 'readonly' | 'readwrite' = 'readwrite'>
   Mode
 >
 
-export const cloudEnabled = import.meta.env.VITE_STORAGE_MODE === 'cloud'
-const DATABASE_NAME = cloudEnabled ? `link-deck-sites-${siteUserId}` : 'link-deck'
-const DATABASE_VERSION = cloudEnabled ? 3 : 2
+const DATABASE_NAME = __CLOUD_ENABLED__ ? `link-deck-sites-${siteUserId}` : 'link-deck'
+const DATABASE_VERSION = __CLOUD_ENABLED__ ? 3 : 2
 
 export const dbPromise = openDB<LinkDeckDb>(DATABASE_NAME, DATABASE_VERSION, {
   upgrade(db) {
@@ -60,7 +60,7 @@ export const dbPromise = openDB<LinkDeckDb>(DATABASE_NAME, DATABASE_VERSION, {
       db.createObjectStore('icons', { keyPath: 'id' })
     }
 
-    if (cloudEnabled && !db.objectStoreNames.contains('syncState')) {
+    if (__CLOUD_ENABLED__ && !db.objectStoreNames.contains('syncState')) {
       // All tabs share this client identity until the browser's site data is cleared.
       void db
         .createObjectStore('syncState')
@@ -82,14 +82,14 @@ export async function writeDeckChange<T>(write: (tx: DeckTransaction) => Promise
   const tx = db.transaction(Array.from(db.objectStoreNames), 'readwrite')
   const [result] = await Promise.all([commit(), tx.done])
 
-  if (cloudEnabled && result !== null) {
+  if (__CLOUD_ENABLED__ && result !== null) {
     changes.dispatchEvent(new Event('change'))
   }
   return result
 
   async function commit() {
     const value = await write(tx)
-    if (cloudEnabled && value !== null) {
+    if (__CLOUD_ENABLED__ && value !== null) {
       await recordChange(tx)
     }
     return value
@@ -114,7 +114,7 @@ async function recordChange(tx: DeckTransaction): Promise<void> {
 export async function readSyncState(tx: DeckTransaction<'readonly'> | DeckTransaction): Promise<SyncState> {
   const state = await tx.objectStore('syncState').get('deck')
   if (!state) {
-    throw new Error('Missing sync state')
+    throw new DeckError('missingSyncState')
   }
   return state
 }

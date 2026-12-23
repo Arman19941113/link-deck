@@ -142,14 +142,19 @@ describe('DeckContainer', () => {
     expect(actions.onEditLink).toHaveBeenCalledWith(links[0])
   })
 
-  it('deletes immediately from the card context menu', async () => {
+  it('deletes immediately from the card context menu and focuses the next link', async () => {
     const user = userEvent.setup()
-    const { actions, links } = renderDeck()
+    const { actions, links, rerenderDeck } = renderDeck()
+    // Remove the card before the closing menu tries to restore focus to it.
+    vi.mocked(actions.onDeleteLink).mockImplementation(link => {
+      rerenderDeck({ links: links.filter(item => item.id !== link.id) })
+    })
 
     fireEvent.contextMenu(screen.getByRole('link', { name: '打开 GitHub' }))
     await user.click(await screen.findByRole('menuitem', { name: '删除' }))
 
     expect(actions.onDeleteLink).toHaveBeenCalledExactlyOnceWith(links[0])
+    expect(screen.queryByRole('link', { name: '打开 GitHub' })).not.toBeInTheDocument()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('link', { name: '打开 Notion' })).toHaveFocus())
   })

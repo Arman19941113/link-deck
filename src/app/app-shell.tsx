@@ -183,7 +183,7 @@ export function AppShell() {
   }
 
   // A new browser must distinguish an empty cloud deck from a failed first read before editing.
-  if (import.meta.env.VITE_STORAGE_MODE === 'cloud' && !initialized) {
+  if (__CLOUD_ENABLED__ && !initialized) {
     return (
       <main className="app-surface-root flex min-h-svh items-center justify-center gap-3 text-sm text-muted-foreground">
         {error ? (

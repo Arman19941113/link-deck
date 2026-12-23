@@ -9,7 +9,7 @@ import {
   readSyncSnapshot,
   subscribeToDeckChanges,
 } from '@/repositories/sync'
-import { downloadDeck, prepareUpload } from './cloud-api'
+import { downloadDeck, prepareUpload } from './api'
 
 const SYNC_DELAY = 10_000
 

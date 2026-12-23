@@ -2,13 +2,13 @@
 
 import { useCallback } from 'react'
 
-import { DeckWriteError, getDeckActionErrorMessage } from './deck-action-utils'
+import { getDeckActionErrorMessage } from './deck-action-utils'
+import { DeckError } from '@/domain/deck/deck-error'
 import type { DeckDataPatch } from './deck-runtime-reducer'
 import type { DeckBackupPayload } from '@/domain/deck/deck-backup'
 import { createDefaultPersistedDeck, createEmptyPersistedDeck } from '@/domain/deck/default-data'
 import type { PersistedAppState } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
-import { normalizeDeckIcons } from '@/services/cloud-icons'
 import { parseDeckBackupPayload } from '@/services/deck-backup'
 import { deckPersistenceService } from '@/services/deck-persistence'
 
@@ -34,7 +34,7 @@ export function useDeckBackupActions({
           await deckPersistenceService.replaceDeck(deck)
         })
       } catch (cause) {
-        throw new DeckWriteError(cause)
+        throw new DeckError('writeFailed', { cause })
       }
 
       onReplaceDeck()
@@ -59,8 +59,7 @@ export function useDeckBackupActions({
 
   const importDeck = useCallback(
     async (json: string): Promise<void> => {
-      const deck = await parseDeckBackupPayload(json)
-      await replaceDeck(import.meta.env.VITE_STORAGE_MODE === 'cloud' ? await normalizeDeckIcons(deck) : deck)
+      await replaceDeck(await parseDeckBackupPayload(json))
     },
     [replaceDeck],
   )

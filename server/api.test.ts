@@ -2,6 +2,7 @@ import { createHash, webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { CloudDeck } from '../src/domain/deck/cloud-deck'
 import { handleApi } from './api'
+import worker from './index'
 import { createApiTestEnv } from './testing'
 
 const createdAt = '2026-01-01T12:00:00.000Z'
@@ -56,6 +57,19 @@ describe('Sites sync API', () => {
       body: JSON.stringify({ clientId, seq, deck: snapshot }),
     })
   }
+
+  it('redirects anonymous page visits to Sites sign-in but keeps APIs and assets protected', async () => {
+    const visit = (path: string) => worker.fetch(new Request('https://deck.example' + path), env)
+    for (const path of ['/', '/index.html?q=one%20two&return_to=https://example.org']) {
+      const response = await visit(path)
+      expect(response.status).toBe(302)
+      expect(response.headers.get('Location')).toBe('/signin-with-chatgpt?return_to=' + encodeURIComponent(path))
+      expect(response.headers.get('Cache-Control')).toBe('no-store')
+    }
+    for (const path of ['/api/session', '/api/deck', '/sw.js']) {
+      expect((await visit(path)).status).toBe(401)
+    }
+  })
 
   it('returns only the authenticated identity and never caches it', async () => {
     const session = await request('/api/session')

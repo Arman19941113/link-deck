@@ -1,5 +1,6 @@
 // Link repository operations over IndexedDB.
 
+import { DeckError } from '@/domain/deck/deck-error'
 import { getLocalIconId } from '@/domain/deck/link-icons'
 import type { SavedLink, StoredIconFile } from '@/domain/deck/types'
 import { deleteUnreferencedIcons } from './icon'
@@ -54,7 +55,7 @@ export async function restoreLink(link: SavedLink, iconFile: StoredIconFile | un
     const category = await tx.objectStore('categories').getKey(link.categoryId)
 
     if (category === undefined) {
-      throw new Error('Category not found')
+      throw new DeckError('categoryNotFound')
     }
 
     const icons = tx.objectStore('icons')

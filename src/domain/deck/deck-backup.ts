@@ -1,5 +1,6 @@
 // Defines the portable deck backup format and validates import/export payloads.
 
+import { DeckError } from './deck-error'
 import { getDeckIntegrityIssue, isCategory, isRecord, isSavedLink, isTimestamp } from './deck-guards'
 import type { Category, StoredIconFile, SavedLink, PersistedAppState } from './types'
 
@@ -8,8 +9,8 @@ type ExportedIconFile = Omit<StoredIconFile, 'blob'> & {
 }
 
 type DeckBackupBlobCodec = {
-  encodeBlob: (blob: Blob, errorMessage?: string) => Promise<string>
-  decodeDataUrl: (dataUrl: string, errorMessage?: string) => Promise<Blob>
+  encodeBlob: (blob: Blob) => Promise<string>
+  decodeDataUrl: (dataUrl: string) => Promise<Blob>
 }
 
 export type DeckBackupPayload = {
@@ -39,7 +40,7 @@ export async function createDeckBackupPayload(
       mimeType: iconFile.mimeType,
       size: iconFile.size,
       createdAt: iconFile.createdAt,
-      dataUrl: await blobCodec.encodeBlob(iconFile.blob, 'Icon file export failed'),
+      dataUrl: await blobCodec.encodeBlob(iconFile.blob),
     })),
   )
 
@@ -65,12 +66,12 @@ export async function parseDeckBackupPayload(json: string, blobCodec: DeckBackup
 
   try {
     parsed = JSON.parse(json)
-  } catch {
-    throw new Error('Import file is not valid JSON')
+  } catch (cause) {
+    throw new DeckError('invalidBackupJson', { cause })
   }
 
   if (!isRecord(parsed) || parsed.app !== 'link-deck' || parsed.version !== 1 || !isRecord(parsed.deck)) {
-    throw new Error('Import file is not a Link Deck backup')
+    throw new DeckError('unrecognizedBackup')
   }
 
   const deck = parsed.deck
@@ -84,7 +85,7 @@ export async function parseDeckBackupPayload(json: string, blobCodec: DeckBackup
     !isTimestamp(deck.createdAt) ||
     !isTimestamp(deck.updatedAt)
   ) {
-    throw new Error('Import file is missing required deck data')
+    throw new DeckError('missingBackupData')
   }
 
   const categories = deck.categories
@@ -92,33 +93,24 @@ export async function parseDeckBackupPayload(json: string, blobCodec: DeckBackup
   const exportedIconFiles = deck.iconFiles
 
   if (!categories.length || !categories.every(category => isCategory(category))) {
-    throw new Error('Import file must contain at least one valid category')
+    throw new DeckError('invalidCategories')
   }
 
   if (!links.every(link => isSavedLink(link))) {
-    throw new Error('Import file contains invalid links')
+    throw new DeckError('invalidLinks')
   }
 
   if (!exportedIconFiles.every(isExportedIconFile)) {
-    throw new Error('Import file contains invalid icon files')
+    throw new DeckError('invalidIcons')
   }
 
   const issue = getDeckIntegrityIssue(categories, links, exportedIconFiles)
-  if (issue) {
-    const messages = {
-      duplicateCategories: 'Import file contains duplicate categories',
-      duplicateLinks: 'Import file contains duplicate links',
-      duplicateIcons: 'Import file contains duplicate icon files',
-      missingCategory: 'Import file contains links for missing categories',
-      missingIcon: 'Import file contains links with missing icon files',
-    }
-    throw new Error(messages[issue])
-  }
+  if (issue) throw new DeckError(issue)
 
   const iconFiles = await Promise.all(
     exportedIconFiles.map(async iconFile => ({
       id: iconFile.id,
-      blob: await blobCodec.decodeDataUrl(iconFile.dataUrl, 'Imported icon file could not be read'),
+      blob: await blobCodec.decodeDataUrl(iconFile.dataUrl),
       name: iconFile.name,
       mimeType: iconFile.mimeType,
       size: iconFile.size,

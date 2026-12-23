@@ -1,6 +1,7 @@
 // Defines category domain constants and helpers shared by storage and UI layers.
 
-import { createUserFacingError, normalizeRequiredName } from './deck-validation'
+import { DeckError } from './deck-error'
+import { normalizeRequiredName } from './deck-validation'
 import type { Category, SavedLink } from '@/domain/deck/types'
 
 export const DEFAULT_CATEGORY_ID = 'default'
@@ -43,7 +44,7 @@ export function createCategoryRecord({
   nameInput,
   now = new Date().toISOString(),
 }: CreateCategoryRecordInput): Category {
-  const name = normalizeRequiredName(nameInput, 'Enter a category name')
+  const name = normalizeRequiredName(nameInput, 'categoryNameRequired')
 
   return {
     id: createCategoryId(),
@@ -61,11 +62,11 @@ export function renameCategoryRecord({
   nameInput,
   now = new Date().toISOString(),
 }: RenameCategoryRecordInput): Category {
-  const name = normalizeRequiredName(nameInput, 'Enter a category name')
+  const name = normalizeRequiredName(nameInput, 'categoryNameRequired')
   const category = latestCategories.find(currentCategory => currentCategory.id === categoryId)
 
   if (!category) {
-    throw createUserFacingError('Category not found')
+    throw new DeckError('categoryNotFound')
   }
 
   return {
