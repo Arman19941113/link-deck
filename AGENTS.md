@@ -29,7 +29,7 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 - Sites requires an online session. Never fall back to a local deck, cache deck data on disk, or replay writes after going offline.
 - Show examples only after the server confirms there is no deck. Apply the first edit and seed together. A failed read or an intentionally cleared deck must never trigger seeding.
 - Read the full list with a revision check. Submit each edit through its own API, committing related row changes and the new revision in one D1 batch. Merge the response into the confirmed query data and keep pending edits separate. Re-read if a revision is skipped.
-- Keep D1 migrations in `drizzle/` schema-only. On the first upgrade from snapshots, pause writes, apply 0001, then run the [backfill](scripts/backfill-sites.sql) once in a single D1 batch. Confirm that `PRAGMA foreign_key_check` and the [migration check](scripts/verify-sites-migration.sql) both return zero rows before resuming writes. Clean up legacy snapshots in a later release.
+- Keep D1 migrations in `drizzle/` schema-only. Append new migrations without modifying previously applied SQL.
 - D1 stores categories, links, manual order, and icon metadata. Convert inline image URLs to file icons and store bytes in R2. Load files on demand and embed them in portable JSON backups.
 
 ## Sites publishing

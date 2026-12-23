@@ -3,7 +3,8 @@ import { DatabaseSync } from 'node:sqlite'
 import type { ApiEnv } from './api'
 
 /** Runs the production migration and queries on isolated SQLite for API and browser tests. */
-export function createApiTestEnv(sqlite = createDatabase()): ApiEnv & { sqlite: DatabaseSync } {
+export function createApiTestEnv(): ApiEnv & { sqlite: DatabaseSync } {
+  const sqlite = createDatabase()
   const objects = new Map<string, { bytes: ArrayBuffer; contentType: string }>()
 
   return {
@@ -63,7 +64,7 @@ function createDatabase() {
   return sqlite
 }
 
-export function applyMigration(sqlite: DatabaseSync, file: string) {
+function applyMigration(sqlite: DatabaseSync, file: string) {
   sqlite.exec('PRAGMA foreign_keys = ON')
   sqlite.exec('BEGIN')
   try {
