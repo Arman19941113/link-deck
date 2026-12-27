@@ -107,6 +107,41 @@ describe('DeckContainer', () => {
     expect(actions.onSearchChange).toHaveBeenCalledWith('')
   })
 
+  it('focuses search and selects the query each time the tab becomes visible', ({ onTestFinished }) => {
+    renderDeck({ query: 'docs' })
+    const search = screen.getByRole<HTMLInputElement>('searchbox')
+    const link = screen.getByRole('link', { name: '打开 Notion' })
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    onTestFinished(() => visibility.mockRestore())
+
+    for (let i = 0; i < 2; i++) {
+      search.setSelectionRange(2, 2)
+      link.focus()
+      visibility.mockReturnValue('hidden')
+      fireEvent(document, new Event('visibilitychange'))
+      expect(link).toHaveFocus()
+
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      expect(search).toHaveFocus()
+      expect(search).toHaveValue('docs')
+      expect(search).toHaveSelection('docs')
+    }
+  })
+
+  it('keeps focus in an open dialog when the tab becomes visible', () => {
+    renderDeck()
+    render(
+      <div data-slot="dialog-content">
+        <input />
+      </div>,
+    )
+    const field = screen.getByRole('textbox')
+    field.focus()
+    fireEvent(document, new Event('visibilitychange'))
+    expect(field).toHaveFocus()
+  })
+
   it('opens the focused link in a new window through the keyboard shortcut', async () => {
     const user = userEvent.setup()
     const { actions, links } = renderDeck()

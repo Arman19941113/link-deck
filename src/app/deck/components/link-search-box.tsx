@@ -31,15 +31,28 @@ export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: L
       }
 
       event.preventDefault()
-      inputRef.current?.focus({ preventScroll: true })
-      inputRef.current?.select()
+      focusAndSelectSearch()
       preloadPinyinSearchModule()
     }
 
+    function handleVisibilityChange(): void {
+      if (document.visibilityState === 'visible' && !isModalOpen()) {
+        focusAndSelectSearch()
+      }
+    }
+
+    function focusAndSelectSearch(): void {
+      const input = inputRef.current
+      input?.focus({ preventScroll: true })
+      if (input?.value) input.select()
+    }
+
     window.addEventListener('keydown', handleSearchShortcut)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
 
     return () => {
       window.removeEventListener('keydown', handleSearchShortcut)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [])
 
