@@ -2,27 +2,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { Root } from 'react-dom/client'
 import i18n from '@/i18n'
-import { endSiteSession, resolveSiteUser, sessionEnded, siteUserId } from '@/lib/site-user'
+import { resolveAppLanguage } from '@/domain/settings/language'
+import { endSiteSession, openSiteSession, sessionEnded, siteUserId, type SiteSessionEndReason } from '@/lib/site-user'
+import { readDeckResponse } from '@/services/cloud/api'
 
 export async function renderSite(root: Root, app: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { gcTime: 0 } } })
-  const channel = new BroadcastChannel('link-deck-session')
 
   sessionEnded.addEventListener(
     'abort',
     () => {
-      channel.close()
       client.clear()
-      const offline = sessionEnded.reason === 'offline'
-      root.render(
-        <main className="app-surface-root flex min-h-svh items-center justify-center gap-3 text-sm text-muted-foreground">
-          <span role="alert">{i18n.t(offline ? 'deck.errors.network' : 'deck.errors.syncSignIn')}</span>
-          <a className="underline underline-offset-4" href="/">
-            {i18n.t('app.pwa.refresh')}
-          </a>
-        </main>,
-      )
-      if (offline) window.addEventListener('online', () => window.location.reload(), { once: true })
+      const reason = sessionEnded.reason
+      if (reason === 'offline') window.addEventListener('online', () => window.location.reload(), { once: true })
+      root.render(<SiteStatus error={reason} />)
     },
     { once: true },
   )
@@ -32,16 +25,37 @@ export async function renderSite(root: Root, app: ReactNode) {
   })
   if (!navigator.onLine) return endSiteSession('offline')
 
+  root.render(<SiteStatus />)
   try {
-    await client.fetchQuery({ queryKey: ['session'], queryFn: resolveSiteUser, networkMode: 'always' })
+    const response = await openSiteSession()
+    const deck = await readDeckResponse(response, resolveAppLanguage(i18n.resolvedLanguage ?? i18n.language))
+    if (sessionEnded.aborted) return
+    client.setQueryData(['deck', siteUserId], deck)
   } catch {
-    endSiteSession('offline')
-    return
+    return endSiteSession(navigator.onLine ? 'readFailed' : 'offline')
   }
-  if (sessionEnded.aborted) return
-  channel.onmessage = event => {
-    if (event.data !== siteUserId) endSiteSession()
-  }
-  channel.postMessage(siteUserId)
   root.render(<QueryClientProvider client={client}>{app}</QueryClientProvider>)
+}
+
+const sessionErrors: Record<SiteSessionEndReason, string> = {
+  offline: 'deck.errors.network',
+  readFailed: 'deck.errors.syncFailed',
+  signIn: 'deck.errors.syncSignIn',
+}
+
+function SiteStatus({ error }: { error?: SiteSessionEndReason }) {
+  return (
+    <main className="app-surface-root flex min-h-svh items-center justify-center gap-3 text-sm text-muted-foreground">
+      {error ? (
+        <>
+          <span role="alert">{i18n.t(sessionErrors[error])}</span>
+          <button className="cursor-pointer underline underline-offset-4" onClick={() => window.location.reload()}>
+            {i18n.t('app.pwa.refresh')}
+          </button>
+        </>
+      ) : (
+        <span role="status">{i18n.t('app.name')}</span>
+      )}
+    </main>
+  )
 }

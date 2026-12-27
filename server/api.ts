@@ -71,7 +71,6 @@ async function routeRequest(request: Request, env: ApiEnv): Promise<Response> {
   }
   const method = request.method
   const unsupported = new Response(null, { status: 405 })
-  if (url.pathname === '/api/session') return method === 'GET' ? Response.json({ userId }) : unsupported
 
   const hash = /^\/api\/icons\/([a-f0-9]{64})$/.exec(url.pathname)?.[1]
   if (hash) {
@@ -81,7 +80,11 @@ async function routeRequest(request: Request, env: ApiEnv): Promise<Response> {
   }
 
   if (url.pathname === '/api/deck') {
-    if (method === 'GET') return readDeck(env.DB, userId, url.searchParams.get('revision'))
+    if (method === 'GET') {
+      const response = await readDeck(env.DB, userId, url.searchParams.get('revision'))
+      response.headers.set('X-Link-Deck-User', userId)
+      return response
+    }
     if (method !== 'PUT') return unsupported
     const input = await readJson(request)
     if (input instanceof Response) return input

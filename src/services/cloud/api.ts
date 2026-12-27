@@ -24,7 +24,14 @@ export async function downloadDeck(
 ): Promise<DeckResult> {
   const response = await request(current ? '/api/deck?revision=' + current.revision : '/api/deck', { signal })
   if (response.status === 304 && current) return current
+  return readDeckResponse(response, language, current)
+}
 
+export async function readDeckResponse(
+  response: Response,
+  language: AppLanguage,
+  current?: DeckResult,
+): Promise<DeckResult> {
   const result = await response.json().catch(() => null)
   if (!isRecord(result)) throw new DeckError('invalidCloudDeck')
   if (result.revision === 0 && result.deck === null) {

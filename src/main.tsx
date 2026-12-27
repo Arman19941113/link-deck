@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './i18n'
 import App from './app/app.tsx'
+import { renderSite } from './app/render-site'
 import { localAppCacheService } from '@/services/local-app-cache'
 import { applyAppearancePreference } from '@/services/theme-color'
 
@@ -18,7 +19,6 @@ const app = (
   </StrictMode>
 )
 if (__CLOUD_ENABLED__) {
-  const { renderSite } = await import('./app/render-site')
   await renderSite(root, app)
 } else {
   root.render(app)

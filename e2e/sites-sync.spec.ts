@@ -47,9 +47,10 @@ test('writes immediately, merges just the changed records and keeps Sites out of
   const calls: string[] = []
   page.on('request', req => {
     const path = new URL(req.url()).pathname
-    if (path === '/api/deck' || path.startsWith('/api/links')) calls.push(req.method() + ' ' + path)
+    if (path.startsWith('/api/')) calls.push(req.method() + ' ' + path)
   })
   const github = await openDefaultDeck(page, site)
+  expect(calls).toEqual(['GET /api/deck'])
   expect(await readCloudDeck(request, site)).toEqual({ revision: 0, deck: null })
   await github.press('Control+Shift+Backspace')
   await expect(page.getByText('Deleted "GitHub"')).toBeVisible()
@@ -61,15 +62,18 @@ test('writes immediately, merges just the changed records and keeps Sites out of
   const saved = page.waitForResponse(r => r.request().method() === 'PATCH')
   await editor.getByRole('button', { name: 'Save link' }).click()
   const response = await saved
+  expect(response.request().headers()['x-link-deck-user']).toBe('test-owner')
   expect(response.request().postDataJSON()).toEqual({ name: 'Notebook' })
   expect(await response.json()).toMatchObject({ revision: 2, changes: { links: [{ id: 'notion', name: 'Notebook' }] } })
   await expect(page.getByRole('link', { name: 'Open Notebook' })).toBeVisible()
   expect(calls).toEqual(['GET /api/deck', 'DELETE /api/links/github', 'PATCH /api/links/notion'])
   expect(await page.evaluate(() => indexedDB.databases())).toEqual([])
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('deck-snapshot')))).toEqual([])
+  calls.length = 0
   await page.reload()
   await expect(page.getByRole('link', { name: 'Open Notebook' })).toBeVisible()
   await expect(github).toHaveCount(0)
+  expect(calls).toEqual(['GET /api/deck'])
 })
 
 test('saves a cross-category drag once on drop and restores the new order on reload', async ({
@@ -176,31 +180,31 @@ test('rejected icon imports do not change the cloud deck', async ({ page, reques
   expect(await readCloudDeck(request, site)).toMatchObject({ revision: 0, deck: null })
 })
 
-test('a cached shell is account neutral and an account change locks the earlier tab', async ({
-  page,
-  context,
-  site,
-}) => {
+test('a cached shell loads only the current account at both entry points', async ({ page, site }) => {
   const shell = await openCachedSite(page, site)
   expect(shell).not.toContain('test-owner')
   const saved = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/links'))
   await addLink(page, 'Owner only')
   await saved
-  await context.setExtraHTTPHeaders({ 'oai-authenticated-user-id': 'second-user' })
-  const second = await context.newPage()
+  await page.setExtraHTTPHeaders({ 'oai-authenticated-user-id': 'second-user' })
   for (const path of ['/index.html', '/']) {
-    const response = await second.goto(site + path)
+    const response = await page.goto(site + path)
     expect(await response?.text()).toBe(shell)
-    await expect(second.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
-    await expect(second.getByRole('link', { name: 'Open Owner only' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Open GitHub' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open Owner only' })).toHaveCount(0)
   }
-  await expect(page.getByRole('link', { name: 'Open Owner only' })).toHaveCount(0)
-  await expect(page.getByText(/Sign in to ChatGPT/)).toBeVisible()
+})
+
+test('a deck response without an account cannot initialize the app', async ({ page, site }) => {
+  await page.route('**/api/deck', route => route.fulfill({ json: { revision: 0, deck: null } }))
+  await page.goto(site)
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
 })
 
 test('a rejected session cannot load a previous snapshot through the cached index', async ({ page, context, site }) => {
   await openCachedSite(page, site)
-  await context.route('**/api/session', route => route.fulfill({ status: 401 }))
+  await context.route('**/api/deck', route => route.fulfill({ status: 401 }))
   const signIn = site + '/signin-with-chatgpt?return_to=%2Findex.html'
   await context.route(signIn, route => route.fulfill({ contentType: 'text/html', body: 'Sign in' }))
   await page.goto(site + '/index.html')

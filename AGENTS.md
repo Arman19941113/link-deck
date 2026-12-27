@@ -5,6 +5,7 @@ Durable project context for coding agents working on Link Deck. Keep this file l
 ## Product
 
 - Link Deck is a local-first browser start page for saving, grouping, searching, and opening frequently used links.
+- Design for personal use, typically in one tab at a time. Prefer the simplest solution for that workflow. Add cross-tab or multi-device coordination only when a concrete need justifies it.
 - Keep the default build and GitHub Pages fully local and usable without an account. Only the [private Sites build](README.md#private-sites-build) stores deck data online. Keep `localStorage` preferences and caches on the device in both builds.
 - Optimize for quiet, fast daily desktop use. The app intentionally has a `64rem` minimum body width; do not replace this with a broad mobile-first rewrite unless requested.
 

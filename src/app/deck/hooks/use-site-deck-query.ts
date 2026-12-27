@@ -38,6 +38,8 @@ export function useSiteDeckQuery(language: AppLanguage, setError: (message: stri
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => downloadDeck(seedLanguage.current, confirmed(), signal),
+    // The initial request already populated this account's cache before render.
+    refetchOnMount: false,
     retry: false,
   })
 

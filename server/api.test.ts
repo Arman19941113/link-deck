@@ -74,17 +74,19 @@ describe('Sites deck API', () => {
       expect(response.headers.get('Location')).toBe('/signin-with-chatgpt?return_to=' + encodeURIComponent(path))
       expect(response.headers.get('Cache-Control')).toBe('no-store')
     }
-    for (const path of ['/api/session', '/api/deck', '/sw.js']) {
+    for (const path of ['/api/deck', '/sw.js']) {
       expect((await visit(path)).status).toBe(401)
     }
   })
 
-  it('returns only the authenticated identity and never caches it', async () => {
-    const session = await request('/api/session')
-    expect(session.headers.get('Cache-Control')).toContain('no-store')
-    expect(await session.json()).toEqual({ userId: 'owner' })
-    expect((await request('/api/session', { headers: { 'oai-authenticated-user-id': '' } })).status).toBe(401)
-    expect((await request('/api/session', { method: 'PUT' })).status).toBe(405)
+  it('returns the authenticated identity with the first deck read and rejects account switches', async () => {
+    const first = await request('/api/deck')
+    expect(first.headers.get('Cache-Control')).toContain('no-store')
+    expect(first.headers.get('X-Link-Deck-User')).toBe('owner')
+    expect(await first.json()).toEqual({ revision: 0, deck: null })
+    const mismatch = await request('/api/deck?revision=0', { headers: { 'X-Link-Deck-User': 'other' } })
+    expect(mismatch.status).toBe(403)
+    expect(mismatch.headers.has('X-Link-Deck-User')).toBe(false)
   })
 
   it('requires an authenticated owner and rejects cross-origin or wrong-account uploads', async () => {
@@ -98,6 +100,7 @@ describe('Sites deck API', () => {
     expect((await request('/api/deck?revision=0')).status).toBe(304)
     expect(await (await save()).json()).toEqual({ revision: 1, deck })
     const read = await request('/api/deck?revision=0')
+    expect(read.headers.get('X-Link-Deck-User')).toBe('owner')
     expect(read.headers.get('Cache-Control')).toContain('no-store')
     expect(await read.json()).toEqual({ revision: 1, deck })
     expect((await request('/api/deck?revision=1')).status).toBe(304)

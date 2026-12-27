@@ -5,24 +5,25 @@ export let siteUserId = ''
 const session = new AbortController()
 export const sessionEnded = session.signal
 
-export async function resolveSiteUser(): Promise<string> {
-  const response = await fetch('/api/session', {
+export async function openSiteSession(): Promise<Response> {
+  const response = await fetch('/api/deck', {
     cache: 'no-store',
     redirect: 'manual',
-    signal: AbortSignal.any([sessionEnded, AbortSignal.timeout(15_000)]),
+    signal: AbortSignal.any([sessionEnded, AbortSignal.timeout(30_000)]),
   })
   if (isSessionRejected(response)) {
     endSiteSession()
     if (response.status === 401) window.location.replace(siteSignInPath(window.location))
   }
-  if (!response.ok) throw new Error('Session unavailable')
-  const data = await response.json()
-  if (typeof data?.userId !== 'string' || !data.userId) throw new Error('Invalid session')
-  siteUserId = data.userId
-  return siteUserId
+  const userId = response.headers.get('X-Link-Deck-User')
+  if (!response.ok || !userId) throw new Error('Session unavailable')
+  siteUserId = userId
+  return response
 }
 
-export function endSiteSession(reason: 'signIn' | 'offline' = 'signIn') {
+export type SiteSessionEndReason = 'signIn' | 'offline' | 'readFailed'
+
+export function endSiteSession(reason: SiteSessionEndReason = 'signIn') {
   session.abort(reason)
 }
 

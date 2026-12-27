@@ -129,10 +129,8 @@ export function AppShell() {
   }, [])
 
   useEffect(() => {
-    if (error && (!__CLOUD_ENABLED__ || initialized)) {
-      toast.error(error, { id: 'deck-error' })
-    }
-  }, [error, initialized])
+    if (error) toast.error(error, { id: 'deck-error' })
+  }, [error])
 
   /** Opens a blank form for adding a link from the global action. */
   function handleCreateLink(): void {
@@ -181,24 +179,6 @@ export function AppShell() {
       setQuery('')
       requestNewLinkFocus(savedLink.id)
     }
-  }
-
-  // A new browser must distinguish an empty cloud deck from a failed first read before editing.
-  if (__CLOUD_ENABLED__ && !initialized) {
-    return (
-      <main className="app-surface-root flex min-h-svh items-center justify-center gap-3 text-sm text-muted-foreground">
-        {error ? (
-          <>
-            <span role="alert">{error}</span>
-            <button className="cursor-pointer underline underline-offset-4" onClick={() => window.location.reload()}>
-              {t('app.pwa.refresh')}
-            </button>
-          </>
-        ) : (
-          <span role="status">{t('app.name')}</span>
-        )}
-      </main>
-    )
   }
 
   return (
