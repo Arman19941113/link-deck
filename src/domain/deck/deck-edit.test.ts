@@ -37,3 +37,14 @@ it('restores a deleted link to a free position when the original category disapp
   const restored = planDeckEdit(remaining, { kind: 'restoreLink', id: link.id, link }, '2026-04-05T06:07:08Z')
   expect(restored.links).toEqual([{ ...link, categoryId: 'default', order: 4 }])
 })
+
+it('restores to the first category in manual order when the original and default categories are missing', () => {
+  const { categories, links } = createDefaultDeck()
+  const link = links.find(l => l.id === 'notion')!
+  const remaining = {
+    categories: categories.filter(c => c.id === 'social' || c.id === 'video').reverse(),
+    links: [],
+  }
+  const restored = planDeckEdit(remaining, { kind: 'restoreLink', id: link.id, link }, '2026-04-05T06:07:08Z')
+  expect(restored.links).toEqual([{ ...link, categoryId: 'social', order: 1 }])
+})

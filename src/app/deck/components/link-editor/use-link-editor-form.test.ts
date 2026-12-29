@@ -7,7 +7,7 @@ import i18n from '@/i18n'
 import { MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
 import { useLinkEditorForm } from './use-link-editor-form'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
-import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
+import type { UpsertLinkInput } from '@/app/deck/hooks/deck-edit-actions'
 
 const { toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),

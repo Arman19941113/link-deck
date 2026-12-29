@@ -1,11 +1,14 @@
-import { isCloudDeck, isCloudIconFile, isCloudLink, type CloudIconFile } from '@/domain/deck/cloud-deck'
 import {
   createInitialCloudDeck,
-  type DeckChanges,
-  type DeckEdit,
+  isCloudDeck,
+  isCloudIconFile,
+  isCloudLink,
+  type CloudIconFile,
+  type CloudDeckChanges,
   type DeckResult,
   type EditResult,
-} from '@/domain/deck/deck-edit'
+} from '@/domain/deck/cloud-deck'
+import type { DeckEdit } from '@/domain/deck/deck-edit'
 import { DeckError } from '@/domain/deck/deck-error'
 import { isCategory, isRecord } from '@/domain/deck/deck-guards'
 import type { PersistedAppState, StoredIconFile } from '@/domain/deck/types'
@@ -127,7 +130,7 @@ function isRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
-function isDeckChanges(value: unknown): value is DeckChanges {
+function isDeckChanges(value: unknown): value is CloudDeckChanges {
   if (!isRecord(value) || !Object.keys(value).length) return false
   return Object.entries(value).every(([key, records]) => {
     if (!Array.isArray(records)) return false

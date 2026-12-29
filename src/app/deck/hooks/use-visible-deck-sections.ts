@@ -1,80 +1,36 @@
-// Derives visible deck sections and upgrades searches with the pinyin matcher when needed.
-
-import { useEffect, useMemo, useState } from 'react'
-
-import { getDeckActionErrorMessage } from './deck-action-utils'
-import { loadPinyinSearchModule } from '@/domain/deck/pinyin-search-loader'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { selectSearchMatchedSections } from '@/domain/deck/selectors'
 import type { SortMode } from '@/domain/deck/sort-mode'
-import type { Category, VisibleCategorySection, SavedLink } from '@/domain/deck/types'
+import type { Category, SavedLink } from '@/domain/deck/types'
 
-type UseVisibleDeckSectionsParams = {
-  categories: Category[]
-  links: SavedLink[]
-  query: string
-  sortMode: SortMode
-  setError: (error: string | null) => void
-}
+export function useVisibleDeckSections(categories: Category[], links: SavedLink[], query: string, sortMode: SortMode) {
+  const [pinyin, setPinyin] = useState<typeof import('@/domain/deck/pinyin-search')>()
+  const preloadPinyinSearch = useCallback(() => {
+    if (pinyin) return
+    void import('@/domain/deck/pinyin-search').then(setPinyin).catch(() => {
+      // Text search remains available. A later focus can retry the import.
+    })
+  }, [pinyin])
 
-type PinyinSectionsState = {
-  categories: Category[]
-  links: SavedLink[]
-  query: string
-  sortMode: SortMode
-  sections: VisibleCategorySection[]
-}
-
-/** Selects category sections with lightweight search first and pinyin search when loaded. */
-export function useVisibleDeckSections({
-  categories,
-  links,
-  query,
-  sortMode,
-  setError,
-}: UseVisibleDeckSectionsParams): VisibleCategorySection[] {
-  const [pinyinSectionsState, setPinyinSectionsState] = useState<PinyinSectionsState | null>(null)
-
+  const hasQuery = Boolean(query.trim())
   useEffect(() => {
-    let canceled = false
-    const hasQuery = query.trim().length > 0
-
-    if (!hasQuery) {
+    if (pinyin) return
+    if (hasQuery) {
+      preloadPinyinSearch()
       return
     }
-
-    void loadPinyinSearchModule()
-      .then(({ selectPinyinVisibleCategorySections }) => {
-        if (!canceled) {
-          setPinyinSectionsState({
-            categories,
-            links,
-            query,
-            sortMode,
-            sections: selectPinyinVisibleCategorySections(categories, links, query, sortMode),
-          })
-        }
-      })
-      .catch((searchError: unknown) => {
-        if (!canceled) {
-          setError(`Search failed: ${getDeckActionErrorMessage(searchError)}`)
-        }
-      })
-
-    return () => {
-      canceled = true
+    if (window.requestIdleCallback && window.cancelIdleCallback) {
+      const id = window.requestIdleCallback(preloadPinyinSearch, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
     }
-  }, [categories, links, query, setError, sortMode])
+    const id = window.setTimeout(preloadPinyinSearch, 1000)
+    return () => window.clearTimeout(id)
+  }, [hasQuery, pinyin, preloadPinyinSearch])
 
-  const lightweightSections = useMemo(
-    () => selectSearchMatchedSections(categories, links, query, sortMode),
-    [categories, links, query, sortMode],
+  const select = hasQuery && pinyin ? pinyin.selectPinyinVisibleCategorySections : selectSearchMatchedSections
+  const filteredSections = useMemo(
+    () => select(categories, links, query, sortMode),
+    [categories, links, query, select, sortMode],
   )
-
-  return pinyinSectionsState &&
-    pinyinSectionsState.categories === categories &&
-    pinyinSectionsState.links === links &&
-    pinyinSectionsState.query === query &&
-    pinyinSectionsState.sortMode === sortMode
-    ? pinyinSectionsState.sections
-    : lightweightSections
+  return { filteredSections, preloadPinyinSearch }
 }

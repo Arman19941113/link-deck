@@ -1,13 +1,13 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import type { CloudDeck, CloudIconFile } from '@/domain/deck/cloud-deck'
 import {
-  applyDeckChanges,
-  planDeckEdit,
-  type DeckEdit,
+  applyCloudDeckChanges,
+  type CloudDeck,
+  type CloudIconFile,
   type DeckResult,
   type EditResult,
-} from '@/domain/deck/deck-edit'
+} from '@/domain/deck/cloud-deck'
+import { planDeckEdit, type DeckEdit } from '@/domain/deck/deck-edit'
 import { DeckError } from '@/domain/deck/deck-error'
 import type { StoredIconFile } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
@@ -64,7 +64,7 @@ export function useSiteDeckQuery(language: AppLanguage, setError: (message: stri
       else if (current && result.revision === current.revision + 1) {
         client.setQueryData(queryKey, {
           revision: result.revision,
-          deck: applyDeckChanges(current.deck, result.changes),
+          deck: applyCloudDeckChanges(current.deck, result.changes),
         })
       } else {
         // A response that skips a version cannot describe another tab's intervening edit.
@@ -194,7 +194,7 @@ function preview(confirmed: CloudDeck, pending: PendingEdit[]) {
   let deck = confirmed
   for (const { edit, now } of pending) {
     try {
-      deck = applyDeckChanges(deck, planDeckEdit(deck, edit, now))
+      deck = applyCloudDeckChanges(deck, planDeckEdit(deck, edit, now))
     } catch (error) {
       if (!(error instanceof DeckError)) throw error
     }

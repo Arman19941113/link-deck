@@ -9,7 +9,7 @@ import { formatFileSize, getFallbackLinkName, getInitialIconMode, type IconMode 
 import { getDeckActionErrorMessage } from '@/app/deck/hooks/deck-action-utils'
 import { DEFAULT_BUILTIN_ICON, findBuiltinIconByNameKeywords } from '@/components/builtin-icon/builtin-icon-registry'
 import { DEFAULT_CATEGORY_ID, sortCategoriesByOrder } from '@/domain/deck/categories'
-import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
+import type { UpsertLinkInput } from '@/app/deck/hooks/deck-edit-actions'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
 import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
 import { getLinkDomainKeywords } from '@/domain/deck/link-domain-keywords'

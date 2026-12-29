@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import '@/i18n'
 import { createDefaultDeck } from '@/domain/deck/default-data'
 import type { CloudIconFile } from '@/domain/deck/cloud-deck'
-import { createStoredIconFile } from '@/domain/deck/link-icons'
+import { createStoredIconFile } from '@/services/stored-icon-file'
 import { toCloudIcon } from '@/services/cloud/icons'
 import { useSiteDeck } from './use-site-deck'
 
@@ -34,6 +34,27 @@ it('sends only a changed title, then merges the confirmed record without reloadi
   expect(result.current.saving).toBe(false)
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(Object.keys(localStorage)).not.toContain('link-deck.deck-snapshot')
+})
+
+it('skips an unchanged form and sends an explicit null when a note is cleared', async () => {
+  const { result, fetch } = await setup()
+  const { id, name, url, categoryId } = links[0]
+  const form = { id, name, url, categoryId }
+  await act(() => result.current.upsertLink(form))
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  const withNote = { ...links[0], note: 'Read later' }
+  fetch.mockResolvedValueOnce(Response.json({ revision: 8, changes: { links: [withNote] } }))
+  await act(() => result.current.upsertLink(withNote))
+  await waitFor(() => expect(result.current.links[0].note).toBe('Read later'))
+
+  fetch.mockResolvedValueOnce(Response.json({ revision: 9, changes: { links: [links[0]] } }))
+  await act(() => result.current.upsertLink(form))
+  await waitFor(() => expect(result.current.links[0].note).toBeUndefined())
+  expect(fetch).toHaveBeenLastCalledWith(
+    '/api/links/' + id,
+    expect.objectContaining({ body: JSON.stringify({ note: null }) }),
+  )
 })
 
 it('serializes writes and retains a later independent edit if the first request fails', async () => {

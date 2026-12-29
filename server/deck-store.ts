@@ -1,7 +1,6 @@
-import type { CloudDeck, CloudIconFile } from '../src/domain/deck/cloud-deck'
-import type { DeckChanges, DeckEdit } from '../src/domain/deck/deck-edit'
+import type { CloudDeck, CloudIconFile, CloudDeckChanges } from '../src/domain/deck/cloud-deck'
+import { getReplacedIconIds, type DeckEdit } from '../src/domain/deck/deck-edit'
 import { DeckError } from '../src/domain/deck/deck-error'
-import { getLocalIconId } from '../src/domain/deck/link-icons'
 import type { LinkPatch } from '../src/domain/deck/link-upsert-plan'
 import type { Category, SavedLink } from '../src/domain/deck/types'
 import type { ApiEnv } from './api'
@@ -141,7 +140,7 @@ export async function saveChanges(
   userId: string,
   revision: number,
   edit: DeckEdit,
-  changes: DeckChanges,
+  changes: CloudDeckChanges,
   previousLinks: SavedLink[],
 ) {
   // A version mismatch must abort the entire batch. The positive revision CHECK
@@ -165,7 +164,7 @@ export async function saveChanges(
       db.prepare('DELETE FROM categories WHERE user_id = ? AND id = ?').bind(userId, changes.deletedCategoryIds[0]),
     )
   }
-  const candidates = replacedIcons(previousLinks, edit, changes.deletedLinkIds)
+  const candidates = getReplacedIconIds(previousLinks, edit, changes.deletedLinkIds)
   if (candidates.length) {
     statements.push(
       db
@@ -180,16 +179,6 @@ export async function saveChanges(
   return { revision: revision + 1, changes }
 }
 
-function replacedIcons(previous: SavedLink[], edit: DeckEdit, deletedLinkIds?: string[]) {
-  if (deletedLinkIds?.length) {
-    const deleted = new Set(deletedLinkIds)
-    return previous.flatMap(({ id, icon }) => (icon.type === 'file' && deleted.has(id) ? [icon.fileId] : []))
-  }
-  if (edit.kind !== 'editLink' || !edit.fields.icon) return []
-  const oldId = getLocalIconId(previous.find(link => link.id === edit.id)?.icon)
-  return oldId && oldId !== getLocalIconId(edit.fields.icon) ? [oldId] : []
-}
-
 async function commit(db: Database, userId: string, statements: Statement[], expected?: number) {
   try {
     return await db.batch(statements)
@@ -202,7 +191,7 @@ async function commit(db: Database, userId: string, statements: Statement[], exp
   }
 }
 
-function editStatements(db: Database, userId: string, edit: DeckEdit, changes: DeckChanges) {
+function editStatements(db: Database, userId: string, edit: DeckEdit, changes: CloudDeckChanges) {
   if (edit.kind === 'addLink' || edit.kind === 'addCategory' || edit.kind === 'restoreLink') {
     return insertRecords(db, userId, changes)
   }
@@ -264,7 +253,7 @@ function patchLink(db: Database, userId: string, link: SavedLink, fields: LinkPa
 }
 
 // Bind sets of rows as JSON so a large reorder does not need a parameter per field.
-function insertRecords(db: Database, userId: string, changes: DeckChanges) {
+function insertRecords(db: Database, userId: string, changes: CloudDeckChanges) {
   const statements: Statement[] = []
   if (changes.categories?.length) {
     statements.push(

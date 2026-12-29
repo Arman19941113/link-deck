@@ -1,19 +1,16 @@
 // The Worker and the optimistic UI apply the same edits to the affected records.
 import { createCategoryRecord, renameCategoryRecord } from './categories'
 import { createCategoryDeleteChanges, type DeleteCategoryLinksStrategy } from './category-delete-changes'
-import type { CloudDeck, CloudIconFile } from './cloud-deck'
 import { getChangedLinks } from './deck-collection'
 import { DeckError } from './deck-error'
-import { createDefaultDeck, createEmptyPersistedDeck } from './default-data'
+import { getLocalIconId } from './link-icons'
 import { getLinkForRestore } from './link-order'
-import { createLinkUpsertPlan, type LinkFields, type LinkPatch } from './link-upsert-plan'
+import { planLinkUpsert, type LinkUpsertEdit } from './link-upsert-plan'
 import { moveLinkWithReorderedSiblings, reorderCategories } from './reorder'
-import type { Category, SavedLink } from './types'
-import type { AppLanguage } from '../settings/language'
+import type { DeckData, SavedLink } from './types'
 
 export type DeckEdit =
-  | { kind: 'addLink'; id: string; fields: LinkFields }
-  | { kind: 'editLink'; id: string; fields: LinkPatch }
+  | LinkUpsertEdit
   | { kind: 'moveLink'; id: string; categoryId: string; index: number }
   | { kind: 'deleteLink'; id: string }
   | { kind: 'restoreLink'; id: string; link: SavedLink }
@@ -22,41 +19,17 @@ export type DeckEdit =
   | { kind: 'moveCategory'; id: string; overId: string }
   | { kind: 'deleteCategory'; id: string; options?: DeleteCategoryLinksStrategy }
 
-export type DeckChanges = {
-  categories?: Category[]
-  links?: SavedLink[]
-  iconFiles?: CloudIconFile[]
+export type DeckChanges = Partial<DeckData> & {
   deletedCategoryIds?: string[]
   deletedLinkIds?: string[]
-  deletedIconFileIds?: string[]
 }
 
-export type DeckResult = { revision: number; deck: CloudDeck }
-export type EditResult = DeckResult | { revision: number; changes: DeckChanges }
-
-export function createInitialCloudDeck(language: AppLanguage, action: 'reset' | 'clear' = 'reset'): CloudDeck {
-  const { categories, links } = action === 'clear' ? createEmptyPersistedDeck(language) : createDefaultDeck(language)
-  return { schemaVersion: 1, categories, links, iconFiles: [] }
-}
-
-export function planDeckEdit(
-  { categories, links }: Pick<CloudDeck, 'categories' | 'links'>,
-  edit: DeckEdit,
-  now: string,
-): DeckChanges {
+export function planDeckEdit({ categories, links }: DeckData, edit: DeckEdit, now: string): DeckChanges {
   const { id } = edit
   switch (edit.kind) {
     case 'addLink':
     case 'editLink': {
-      if (edit.kind === 'addLink' && links.some(link => link.id === id)) throw new DeckError('deckChanged')
-      const { changedLinks } = createLinkUpsertPlan({
-        input: edit.kind === 'addLink' ? edit.fields : { id, patch: edit.fields },
-        latestCategories: categories,
-        latestLinks: links,
-        createLinkId: () => id,
-        now,
-      })
-      return { links: changedLinks }
+      return { links: planLinkUpsert(categories, links, edit, now) }
     }
     case 'moveLink':
       if (!links.some(link => link.id === id)) throw new DeckError('linkNotFound')
@@ -75,27 +48,9 @@ export function planDeckEdit(
     }
     case 'addCategory':
       if (categories.some(category => category.id === id)) throw new DeckError('deckChanged')
-      return {
-        categories: [
-          createCategoryRecord({
-            latestCategories: categories,
-            nameInput: edit.name,
-            createCategoryId: () => id,
-            now,
-          }),
-        ],
-      }
+      return { categories: [createCategoryRecord(categories, edit, now)] }
     case 'renameCategory':
-      return {
-        categories: [
-          renameCategoryRecord({
-            categoryId: id,
-            latestCategories: categories,
-            nameInput: edit.name,
-            now,
-          }),
-        ],
-      }
+      return { categories: [renameCategoryRecord(categories, edit, now)] }
     case 'moveCategory': {
       const reordered = reorderCategories(categories, id, edit.overId)
       if (reordered === categories) throw new DeckError('categoryNotFound')
@@ -103,31 +58,41 @@ export function planDeckEdit(
       return { categories: reordered.filter(category => category.order !== oldOrder.get(category.id)) }
     }
     case 'deleteCategory': {
-      const { nextCategories, movedLinks, deletedLinkIds } = createCategoryDeleteChanges({
+      return createCategoryDeleteChanges({
         categoryId: id,
         options: edit.options,
         latestCategories: categories,
         latestLinks: links,
         now,
       })
-      return { categories: nextCategories, deletedCategoryIds: [id], links: movedLinks, deletedLinkIds }
     }
   }
 }
 
-export function applyDeckChanges(deck: CloudDeck, changes: DeckChanges): CloudDeck {
+export function applyDeckChanges(deck: DeckData, changes: DeckChanges): DeckData {
   return {
-    schemaVersion: 1,
     categories: applyRecords(deck.categories, changes.categories, changes.deletedCategoryIds),
     links: applyRecords(deck.links, changes.links, changes.deletedLinkIds),
-    iconFiles: applyRecords(deck.iconFiles, changes.iconFiles, changes.deletedIconFileIds),
   }
 }
 
-function applyRecords<T extends { id: string }>(records: T[], saved?: T[], removed?: string[]): T[] {
+export function applyRecords<T extends { id: string }>(records: T[], saved?: T[], removed?: string[]): T[] {
   if (!saved?.length && !removed?.length) return records
   const byId = new Map(records.map(record => [record.id, record]))
   for (const record of saved ?? []) byId.set(record.id, record)
   for (const id of removed ?? []) byId.delete(id)
   return [...byId.values()]
+}
+
+/** Storage checks remaining references before deleting any of these files. */
+export function getReplacedIconIds(previous: SavedLink[], edit: DeckEdit, deletedLinkIds?: string[]) {
+  if (deletedLinkIds?.length) {
+    const deleted = new Set(deletedLinkIds)
+    return [
+      ...new Set(previous.flatMap(({ id, icon }) => (icon.type === 'file' && deleted.has(id) ? [icon.fileId] : []))),
+    ]
+  }
+  if (edit.kind !== 'editLink' || !edit.fields.icon) return []
+  const oldId = getLocalIconId(previous.find(link => link.id === edit.id)?.icon)
+  return oldId && oldId !== getLocalIconId(edit.fields.icon) ? [oldId] : []
 }

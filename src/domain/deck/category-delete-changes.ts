@@ -2,7 +2,6 @@
 
 import { DeckError } from './deck-error'
 import { isDefaultCategory } from './categories'
-import { getLocalIconId } from './link-icons'
 import { getNextLinkOrder } from './link-order'
 import type { Category, SavedLink } from './types'
 
@@ -16,20 +15,12 @@ export type DeleteCategoryLinksStrategy =
       mode: 'delete-links'
     }
 
-export type CategoryDeleteChanges = {
-  categoryIdToDelete: string
-  nextCategories: Category[]
-  movedLinks: SavedLink[]
-  deletedLinkIds: string[]
-  localIconIdsToCleanup: string[]
-}
-
 type CategoryDeleteChangesInput = {
   categoryId: string
   options?: DeleteCategoryLinksStrategy
   latestCategories: Category[]
   latestLinks: SavedLink[]
-  now?: string
+  now: string
 }
 
 /** Creates the category/link persistence changes for deleting one category. */
@@ -38,8 +29,8 @@ export function createCategoryDeleteChanges({
   options,
   latestCategories,
   latestLinks,
-  now = new Date().toISOString(),
-}: CategoryDeleteChangesInput): CategoryDeleteChanges {
+  now,
+}: CategoryDeleteChangesInput) {
   if (latestCategories.length <= 1) {
     throw new DeckError('cannotDeleteLastCategory')
   }
@@ -83,25 +74,14 @@ export function createCategoryDeleteChanges({
         updatedAt: now,
       }))
 
-    return {
-      categoryIdToDelete: categoryId,
-      nextCategories,
-      movedLinks,
-      deletedLinkIds: [],
-      localIconIdsToCleanup: [],
-    }
+    return { categories: nextCategories, deletedCategoryIds: [categoryId], links: movedLinks, deletedLinkIds: [] }
   }
 
   return {
-    categoryIdToDelete: categoryId,
-    nextCategories,
-    movedLinks: [],
+    categories: nextCategories,
+    deletedCategoryIds: [categoryId],
+    links: [],
     deletedLinkIds: categoryLinks.map(link => link.id),
-    localIconIdsToCleanup: [
-      ...new Set(
-        categoryLinks.map(link => getLocalIconId(link.icon)).filter((iconId): iconId is string => iconId !== null),
-      ),
-    ],
   }
 }
 

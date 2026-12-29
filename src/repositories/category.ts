@@ -1,11 +1,9 @@
 // Category repository operations over IndexedDB.
 
-import type { CategoryDeleteChanges } from '@/domain/deck/category-delete-changes'
+import type { DeckChanges } from '@/domain/deck/deck-edit'
 import type { Category } from '@/domain/deck/types'
 import { deleteUnreferencedIcons } from './icon'
 import { queuePutRecords, writeDeckChange } from './schema'
-
-export type CategoryDeletePersistenceChanges = CategoryDeleteChanges
 
 /** Saves category records in bulk. */
 export async function saveCategories(categories: Category[]): Promise<void> {
@@ -14,29 +12,22 @@ export async function saveCategories(categories: Category[]): Promise<void> {
   })
 }
 
-/** Saves a single category record. */
-export async function saveCategory(category: Category): Promise<void> {
-  await saveCategories([category])
-}
-
-/** Persists a category deletion and its link and icon changes in one transaction. */
-export async function persistCategoryDeleteChanges({
-  categoryIdToDelete,
-  nextCategories,
-  movedLinks,
-  deletedLinkIds,
-  localIconIdsToCleanup,
-}: CategoryDeletePersistenceChanges): Promise<void> {
+// Category deletion also moves or removes links and releases unreferenced icons.
+export async function persistCategoryDeleteChanges(
+  categoryId: string,
+  { categories = [], links = [], deletedLinkIds = [] }: DeckChanges,
+  iconIds: string[],
+): Promise<void> {
   await writeDeckChange(async tx => {
-    const categories = tx.objectStore('categories')
-    const links = tx.objectStore('links')
+    const categoryStore = tx.objectStore('categories')
+    const linkStore = tx.objectStore('links')
 
     await Promise.all([
-      ...queuePutRecords(links, movedLinks),
-      ...deletedLinkIds.map(id => links.delete(id)),
-      categories.delete(categoryIdToDelete),
-      ...queuePutRecords(categories, nextCategories),
+      ...queuePutRecords(linkStore, links),
+      ...deletedLinkIds.map(id => linkStore.delete(id)),
+      categoryStore.delete(categoryId),
+      ...queuePutRecords(categoryStore, categories),
     ])
-    await deleteUnreferencedIcons(tx, localIconIdsToCleanup)
+    await deleteUnreferencedIcons(tx, iconIds)
   })
 }

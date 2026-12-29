@@ -8,7 +8,8 @@ import {
   type CloudIconFile,
 } from '@/domain/deck/cloud-deck'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
-import { createFileIcon, createStoredIconFile, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
+import { createFileIcon, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
+import { createStoredIconFile } from '@/services/stored-icon-file'
 import { assemblePersistedDeck } from '@/domain/deck/persisted-deck'
 import type { PersistedAppState, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import { dataUrlToBlob } from '../blob-data-url'

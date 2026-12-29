@@ -45,6 +45,8 @@ export interface DeckDocument {
   updatedAt: string
 }
 
+export type DeckData = Pick<DeckDocument, 'categories' | 'links'>
+
 /** The full app state loaded from local persistence. */
 export type PersistedAppState = DeckDocument
 

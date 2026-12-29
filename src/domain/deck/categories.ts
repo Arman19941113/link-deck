@@ -7,20 +7,6 @@ import type { Category, SavedLink } from './types'
 export const DEFAULT_CATEGORY_ID = 'default'
 const DEFAULT_CATEGORY_NAME = 'Default'
 
-type CreateCategoryRecordInput = {
-  nameInput: string
-  latestCategories: Category[]
-  createCategoryId: () => string
-  now?: string
-}
-
-type RenameCategoryRecordInput = {
-  categoryId: string
-  nameInput: string
-  latestCategories: Category[]
-  now?: string
-}
-
 /** Checks whether a category is the built-in default category. */
 export function isDefaultCategory(categoryId: string): boolean {
   return categoryId === DEFAULT_CATEGORY_ID
@@ -37,43 +23,29 @@ export function createDefaultCategory(now: string, order = 1, name = DEFAULT_CAT
   }
 }
 
-/** Creates a new user category with the next available order value. */
-export function createCategoryRecord({
-  createCategoryId,
-  latestCategories,
-  nameInput,
-  now = new Date().toISOString(),
-}: CreateCategoryRecordInput): Category {
-  const name = normalizeRequiredName(nameInput, 'categoryNameRequired')
-
+export function createCategoryRecord(
+  categories: Category[],
+  input: Pick<Category, 'id' | 'name'>,
+  now: string,
+): Category {
   return {
-    id: createCategoryId(),
-    name,
-    order: getNextCategoryOrder(latestCategories),
+    id: input.id,
+    name: normalizeRequiredName(input.name, 'categoryNameRequired'),
+    order: getNextCategoryOrder(categories),
     createdAt: now,
     updatedAt: now,
   }
 }
 
-/** Creates an updated category record for a rename operation. */
-export function renameCategoryRecord({
-  categoryId,
-  latestCategories,
-  nameInput,
-  now = new Date().toISOString(),
-}: RenameCategoryRecordInput): Category {
-  const name = normalizeRequiredName(nameInput, 'categoryNameRequired')
-  const category = latestCategories.find(currentCategory => currentCategory.id === categoryId)
-
-  if (!category) {
-    throw new DeckError('categoryNotFound')
-  }
-
-  return {
-    ...category,
-    name,
-    updatedAt: now,
-  }
+export function renameCategoryRecord(
+  categories: Category[],
+  input: Pick<Category, 'id' | 'name'>,
+  now: string,
+): Category {
+  const name = normalizeRequiredName(input.name, 'categoryNameRequired')
+  const category = categories.find(item => item.id === input.id)
+  if (!category) throw new DeckError('categoryNotFound')
+  return { ...category, name, updatedAt: now }
 }
 
 /** Copies categories sorted by ascending order. */

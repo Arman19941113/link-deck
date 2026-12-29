@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
-import type { UpsertLinkInput } from '@/domain/deck/link-upsert-plan'
+import type { UpsertLinkInput } from '@/app/deck/hooks/deck-edit-actions'
 import type { Category, StoredIconFile, SavedLink } from '@/domain/deck/types'
 import { cn } from '@/lib/utils'
 

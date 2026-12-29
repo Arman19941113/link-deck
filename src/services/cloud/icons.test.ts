@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { isCloudDeck } from '@/domain/deck/cloud-deck'
 import { createDefaultDeck, createEmptyPersistedDeck } from '@/domain/deck/default-data'
-import { createStoredIconFile, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
+import { MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
+import { createStoredIconFile } from '@/services/stored-icon-file'
 import { createDeckBackupPayload, parseDeckBackupPayload } from '../deck-backup'
 import { dataIconFile, fromCloudDeck, normalizeDeckIcons, toCloudDeck, validateIconFile, verifiedBlob } from './icons'
 

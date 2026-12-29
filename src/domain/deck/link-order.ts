@@ -1,6 +1,6 @@
 // Provides saved-link ordering helpers.
 
-import { DEFAULT_CATEGORY_ID } from './categories'
+import { DEFAULT_CATEGORY_ID, sortCategoriesByOrder } from './categories'
 import type { Category, SavedLink } from './types'
 
 /** Calculates order for a new link at the end of a category. */
@@ -15,7 +15,7 @@ export function getLinkForRestore(link: SavedLink, categories: Category[], links
   const category =
     categories.find(category => category.id === link.categoryId) ??
     categories.find(category => category.id === DEFAULT_CATEGORY_ID) ??
-    categories[0]
+    sortCategoriesByOrder(categories)[0]
 
   if (!category) {
     return undefined

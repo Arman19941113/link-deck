@@ -15,10 +15,6 @@ import type { SortMode } from '@/domain/deck/sort-mode'
 import type { Category, SavedLink } from '@/domain/deck/types'
 import { selectSearchMatchedSections } from '@/domain/deck/selectors'
 
-vi.mock('@/domain/deck/pinyin-search-loader', () => ({
-  preloadPinyinSearchModule: vi.fn(),
-}))
-
 describe('DeckContainer', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')

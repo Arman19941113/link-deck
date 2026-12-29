@@ -43,10 +43,16 @@ export function selectSearchMatchedSections(
 ): VisibleCategorySection[] {
   const normalizedQuery = normalizeSearchText(query)
 
-  return sortByOrder(categories).flatMap(category => {
-    const categoryLinks = links.filter(link => link.categoryId === category.id)
+  const linksByCategory = new Map<string, SavedLink[]>()
+  for (const link of links) {
+    const group = linksByCategory.get(link.categoryId)
+    if (group) group.push(link)
+    else linksByCategory.set(link.categoryId, [link])
+  }
 
-    if (!categoryLinks.length) {
+  return sortByOrder(categories).flatMap(category => {
+    const categoryLinks = linksByCategory.get(category.id)
+    if (!categoryLinks) {
       return []
     }
 

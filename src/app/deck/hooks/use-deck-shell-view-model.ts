@@ -1,66 +1,35 @@
-// Composes deck runtime state, visible selectors, and deck actions for the app shell.
-
+import { useState } from 'react'
+import { useLocalDeck } from './use-local-deck'
 import { useSiteDeck } from './use-site-deck'
-import { useDeckRuntimeState } from './use-deck-runtime-state'
-import { useDeckActions, type DeckActions } from './use-deck-actions'
-import { useDeckLifecycle } from './use-deck-lifecycle'
 import { useVisibleDeckSections } from './use-visible-deck-sections'
 import type { SortMode } from '@/domain/deck/sort-mode'
-import type { Category, VisibleCategorySection, SavedLink } from '@/domain/deck/types'
 import type { DisplaySize } from '@/domain/settings/display-size'
 import type { AppLanguage } from '@/domain/settings/language'
-
-/** State, derived data, and deck actions consumed by the shell. */
-type DeckShellViewModel = {
-  categories: Category[]
-  links: SavedLink[]
-  displaySize: DisplaySize
-  sortMode: SortMode
-  query: string
-  saving: boolean
-  initialized: boolean
-  error: string | null
-  filteredSections: VisibleCategorySection[]
-  setQuery: (query: string) => void
-} & DeckActions
+import { localAppCacheService } from '@/services/local-app-cache'
 
 const useDeckData = __CLOUD_ENABLED__ ? useSiteDeck : useLocalDeck
 
-export function useDeckShellViewModel(language: AppLanguage): DeckShellViewModel {
+export function useDeckShellViewModel(language: AppLanguage) {
   const model = useDeckData(language)
-  const filteredSections = useVisibleDeckSections(model)
-  return { ...model, filteredSections }
-}
-
-function useLocalDeck(language: AppLanguage) {
-  const runtimeState = useDeckRuntimeState()
-
-  useDeckLifecycle({
-    applyLoadedDeckSnapshot: runtimeState.applyLoadedDeckSnapshot,
-    language,
-    setError: runtimeState.setError,
-    setInitialized: runtimeState.setInitialized,
-  })
-
-  const actions = useDeckActions({
-    categoriesRef: runtimeState.categoriesRef,
-    linksRef: runtimeState.linksRef,
-    setError: runtimeState.setError,
-    applyDeckDataPatch: runtimeState.applyDeckDataPatch,
-    getCurrentDeckDataSnapshot: runtimeState.getCurrentDeckDataSnapshot,
-  })
+  const [query, setQuery] = useState('')
+  const [displaySize, setDisplaySize] = useState(localAppCacheService.getDisplaySize)
+  const [sortMode, setSortMode] = useState(localAppCacheService.getSortMode)
+  const sections = useVisibleDeckSections(model.categories, model.links, query, sortMode)
 
   return {
-    categories: runtimeState.categories,
-    links: runtimeState.links,
-    displaySize: runtimeState.displaySize,
-    sortMode: runtimeState.sortMode,
-    query: runtimeState.query,
-    initialized: runtimeState.initialized,
-    error: runtimeState.error,
-    saving: false,
-    setError: runtimeState.setError,
-    setQuery: runtimeState.setQuery,
-    ...actions,
+    ...model,
+    ...sections,
+    query,
+    setQuery,
+    displaySize,
+    sortMode,
+    setDisplaySize(value: DisplaySize) {
+      localAppCacheService.setDisplaySize(value)
+      setDisplaySize(value)
+    },
+    setSortMode(value: SortMode) {
+      localAppCacheService.setSortMode(value)
+      setSortMode(value)
+    },
   }
 }

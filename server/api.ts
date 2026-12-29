@@ -1,4 +1,7 @@
 import {
+  applyCloudDeckChanges,
+  createInitialCloudDeck,
+  type CloudDeckChanges,
   isCloudDeck,
   isCloudIconFile,
   matchesIconType,
@@ -6,7 +9,7 @@ import {
   type CloudDeck,
   type CloudIconFile,
 } from '../src/domain/deck/cloud-deck'
-import { applyDeckChanges, createInitialCloudDeck, planDeckEdit } from '../src/domain/deck/deck-edit'
+import { planDeckEdit } from '../src/domain/deck/deck-edit'
 import { DeckError, type DeckErrorCode } from '../src/domain/deck/deck-error'
 import { isAppLanguage } from '../src/domain/settings/language'
 import { findIcon, readDeck, readEditRecords, replaceDeck, saveChanges } from './deck-store'
@@ -105,7 +108,7 @@ async function routeRequest(request: Request, env: ApiEnv): Promise<Response> {
     if (!isAppLanguage(language)) throw new DeckError('deckChanged')
     seed = createInitialCloudDeck(language)
   }
-  const changes = planDeckEdit(seed ?? records, edit, new Date().toISOString())
+  const changes: CloudDeckChanges = planDeckEdit(seed ?? records, edit, new Date().toISOString())
   const icon =
     edit.kind === 'addLink' || edit.kind === 'editLink'
       ? edit.fields.icon
@@ -124,7 +127,7 @@ async function routeRequest(request: Request, env: ApiEnv): Promise<Response> {
     }
   }
 
-  if (seed) return Response.json(await replaceDeck(env.DB, userId, applyDeckChanges(seed, changes), true))
+  if (seed) return Response.json(await replaceDeck(env.DB, userId, applyCloudDeckChanges(seed, changes), true))
   return Response.json(await saveChanges(env.DB, userId, records.revision, edit, changes, records.links))
 }
 

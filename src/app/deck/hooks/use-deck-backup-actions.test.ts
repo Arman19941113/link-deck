@@ -55,9 +55,7 @@ function setup(action: (typeof actions)[number]) {
   const setError = vi.fn()
   const { result } = renderHook(() =>
     useDeckActions({
-      categoriesRef: { current: deck.categories },
-      linksRef: { current: deck.links },
-      getCurrentDeckDataSnapshot: () => ({ ...deck, displaySize: 'normal', sortMode: 'manual' }),
+      getCurrentDeckDataSnapshot: () => deck,
       applyDeckDataPatch,
       setError,
     }),

@@ -16,18 +16,6 @@ export function createFileIcon(iconFile: StoredIconFile): SavedLinkIcon {
   }
 }
 
-/** Creates the persisted icon record for a user-selected file. */
-export function createStoredIconFile(file: File): StoredIconFile {
-  return {
-    id: crypto.randomUUID(),
-    blob: file,
-    name: file.name,
-    mimeType: file.type || 'application/octet-stream',
-    size: file.size,
-    createdAt: new Date().toISOString(),
-  }
-}
-
 /** Returns a local icon id so file records can be cleaned up when replacing or deleting icons. */
 export function getLocalIconId(icon: SavedLinkIcon | undefined): string | null {
   return icon?.type === 'file' ? icon.fileId : null

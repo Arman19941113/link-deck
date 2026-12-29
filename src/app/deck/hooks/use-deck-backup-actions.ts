@@ -4,16 +4,15 @@ import { useCallback } from 'react'
 
 import { getDeckActionErrorMessage } from './deck-action-utils'
 import { DeckError } from '@/domain/deck/deck-error'
-import type { DeckDataPatch } from './deck-runtime-reducer'
 import type { DeckBackupPayload } from '@/domain/deck/deck-backup'
 import { createDefaultPersistedDeck, createEmptyPersistedDeck } from '@/domain/deck/default-data'
-import type { PersistedAppState } from '@/domain/deck/types'
+import type { DeckData, PersistedAppState } from '@/domain/deck/types'
 import type { AppLanguage } from '@/domain/settings/language'
 import { parseDeckBackupPayload } from '@/services/deck-backup'
 import { deckPersistenceService } from '@/services/deck-persistence'
 
 type UseDeckBackupActionsParams = {
-  applyDeckDataPatch: (patch: DeckDataPatch) => void
+  applyDeckDataPatch: (patch: DeckData) => void
   enqueuePersistence: (persist: () => Promise<void>) => Promise<void>
   onReplaceDeck: () => void
   setError: (error: string | null) => void

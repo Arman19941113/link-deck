@@ -3,12 +3,14 @@
 import { useCallback } from 'react'
 
 import { getDeckActionErrorMessage } from './deck-action-utils'
-import type { DeckDataPatch, DeckDataSnapshot } from './deck-runtime-reducer'
+import type { DeckData } from '@/domain/deck/types'
+
+type DeckDataPatch = Partial<DeckData>
 
 type UseDeckMutationCommitterParams = {
   applyDeckDataPatch: (patch: DeckDataPatch) => void
   enqueuePersistence: (persist: () => Promise<void>) => Promise<void>
-  getCurrentDeckDataSnapshot: () => DeckDataSnapshot
+  getCurrentDeckDataSnapshot: () => DeckData
   setError: (error: string | null) => void
 }
 
@@ -60,11 +62,9 @@ export function useDeckMutationCommitter({
   }
 }
 
-function createRollbackPatch(patch: DeckDataPatch, snapshot: DeckDataSnapshot): DeckDataPatch {
+function createRollbackPatch(patch: DeckDataPatch, snapshot: DeckData): DeckDataPatch {
   return {
     categories: patch.categories ? snapshot.categories : undefined,
     links: patch.links ? snapshot.links : undefined,
-    displaySize: patch.displaySize ? snapshot.displaySize : undefined,
-    sortMode: patch.sortMode ? snapshot.sortMode : undefined,
   }
 }

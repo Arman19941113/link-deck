@@ -1,7 +1,7 @@
 // Provides best-effort browser cache operations for startup state and local preferences.
 
 import { DEFAULT_SORT_MODE, isSortMode, type SortMode } from '@/domain/deck/sort-mode'
-import type { Category, SavedLink } from '@/domain/deck/types'
+import type { DeckData } from '@/domain/deck/types'
 import { DEFAULT_DISPLAY_SIZE, isDisplaySize, type DisplaySize } from '@/domain/settings/display-size'
 import {
   DEFAULT_DESIGN_STYLE_PREFERENCE,
@@ -25,15 +25,6 @@ const LOCAL_STORAGE_KEY_SORT_MODE = 'link-deck.sort-mode'
 const LOCAL_STORAGE_KEY_STARTUP_DECK_SNAPSHOT = 'link-deck.deck-snapshot'
 const STARTUP_DECK_SNAPSHOT_VERSION = 1
 
-/** Lightweight deck data cached for synchronous startup rendering. */
-type StartupDeckSnapshot = {
-  version: typeof STARTUP_DECK_SNAPSHOT_VERSION
-  categories: Category[]
-  links: SavedLink[]
-  displaySize: DisplaySize
-  sortMode: SortMode
-}
-
 /** Device preferences shared by both builds. The startup deck is local-only. */
 export const localAppCacheService = {
   getDesignStylePreference,
@@ -50,7 +41,8 @@ export const localAppCacheService = {
 
 /** Returns the best synchronous initial display size before IndexedDB has opened. */
 function getDisplaySize(): DisplaySize {
-  return getDisplaySizeMirror() ?? DEFAULT_DISPLAY_SIZE
+  const storedDisplaySize = readLocalStorageJsonOrString<unknown>(LOCAL_STORAGE_KEY_DISPLAY_SIZE)
+  return isDisplaySize(storedDisplaySize) ? storedDisplaySize : DEFAULT_DISPLAY_SIZE
 }
 
 /** Reads the saved sort mode from localStorage. */
@@ -101,55 +93,32 @@ function setLanguagePreference(language: AppLanguage): void {
 }
 
 /** Reads the synchronous deck snapshot used to avoid a blank first render on refresh. */
-export function getStartupDeckSnapshot(): StartupDeckSnapshot | null {
-  const storedStartupDeckSnapshot = readLocalStorageJsonOrString<unknown>(LOCAL_STORAGE_KEY_STARTUP_DECK_SNAPSHOT)
-
-  return isStartupDeckSnapshot(storedStartupDeckSnapshot) ? storedStartupDeckSnapshot : null
+export function getStartupDeckSnapshot(): DeckData | null {
+  const snapshot = readLocalStorageJsonOrString<unknown>(LOCAL_STORAGE_KEY_STARTUP_DECK_SNAPSHOT)
+  if (
+    !isRecord(snapshot) ||
+    snapshot.version !== STARTUP_DECK_SNAPSHOT_VERSION ||
+    !Array.isArray(snapshot.categories) ||
+    !snapshot.categories.every(isCategory) ||
+    !Array.isArray(snapshot.links) ||
+    !snapshot.links.every(isSavedLink)
+  )
+    return null
+  return { categories: snapshot.categories, links: snapshot.links }
 }
 
-/** Keeps a lightweight deck snapshot outside IndexedDB so refresh can paint existing content immediately. */
-export function setStartupDeckSnapshot(snapshot: Omit<StartupDeckSnapshot, 'version'>): void {
+export function setStartupDeckSnapshot({ categories, links }: DeckData): void {
   writeLocalStorageJson(LOCAL_STORAGE_KEY_STARTUP_DECK_SNAPSHOT, {
     version: STARTUP_DECK_SNAPSHOT_VERSION,
-    categories: snapshot.categories,
-    links: snapshot.links,
-    displaySize: snapshot.displaySize,
-    sortMode: snapshot.sortMode,
+    categories,
+    links,
   })
 }
 
-/** Saves the current global display size cache. */
 function setDisplaySize(displaySize: DisplaySize): void {
-  setDisplaySizeMirror(displaySize)
+  writeLocalStorageJson(LOCAL_STORAGE_KEY_DISPLAY_SIZE, displaySize)
 }
 
-/** Saves the current link sort mode preference. */
 function setSortMode(sortMode: SortMode): void {
   writeLocalStorageJson(LOCAL_STORAGE_KEY_SORT_MODE, sortMode)
-}
-
-/** Checks a parsed startup snapshot before using it as initial UI data. */
-function isStartupDeckSnapshot(value: unknown): value is StartupDeckSnapshot {
-  return (
-    isRecord(value) &&
-    value.version === STARTUP_DECK_SNAPSHOT_VERSION &&
-    Array.isArray(value.categories) &&
-    value.categories.every(category => isCategory(category)) &&
-    Array.isArray(value.links) &&
-    value.links.every(link => isSavedLink(link)) &&
-    isDisplaySize(value.displaySize) &&
-    isSortMode(value.sortMode)
-  )
-}
-
-/** Reads the synchronous display-size cache used to avoid startup layout jumps. */
-function getDisplaySizeMirror(): DisplaySize | null {
-  const storedDisplaySize = readLocalStorageJsonOrString<unknown>(LOCAL_STORAGE_KEY_DISPLAY_SIZE)
-
-  return isDisplaySize(storedDisplaySize) ? storedDisplaySize : null
-}
-
-/** Keeps a small settings cache outside IndexedDB so initial React state can match the last choice. */
-function setDisplaySizeMirror(displaySize: DisplaySize): void {
-  writeLocalStorageJson(LOCAL_STORAGE_KEY_DISPLAY_SIZE, displaySize)
 }

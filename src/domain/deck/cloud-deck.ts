@@ -1,6 +1,9 @@
+import { applyDeckChanges, applyRecords, type DeckChanges } from './deck-edit'
+import { createDefaultDeck, createEmptyPersistedDeck } from './default-data'
+import type { AppLanguage } from '../settings/language'
 import { getDeckIntegrityIssue, isCategory, isRecord, isSavedLink, isTimestamp } from './deck-guards'
 import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from './link-icons'
-import type { Category, SavedLink, StoredIconFile } from './types'
+import type { DeckData, SavedLink, StoredIconFile } from './types'
 import type { SavedLinkIcon } from './icon-types'
 
 // Bound the size of a single import, independently of the number of rows in D1.
@@ -8,11 +11,30 @@ export const MAX_CLOUD_DECK_BYTES = 1_900_000
 
 export type CloudIconFile = Omit<StoredIconFile, 'blob'> & { sha256: string }
 
-export type CloudDeck = {
+export type CloudDeck = DeckData & {
   schemaVersion: 1
-  categories: Category[]
-  links: SavedLink[]
   iconFiles: CloudIconFile[]
+}
+
+export type CloudDeckChanges = DeckChanges & {
+  iconFiles?: CloudIconFile[]
+  deletedIconFileIds?: string[]
+}
+
+export type DeckResult = { revision: number; deck: CloudDeck }
+export type EditResult = DeckResult | { revision: number; changes: CloudDeckChanges }
+
+export function createInitialCloudDeck(language: AppLanguage, action: 'reset' | 'clear' = 'reset'): CloudDeck {
+  const { categories, links } = action === 'clear' ? createEmptyPersistedDeck(language) : createDefaultDeck(language)
+  return { schemaVersion: 1, categories, links, iconFiles: [] }
+}
+
+export function applyCloudDeckChanges(deck: CloudDeck, changes: CloudDeckChanges): CloudDeck {
+  return {
+    schemaVersion: 1,
+    ...applyDeckChanges(deck, changes),
+    iconFiles: applyRecords(deck.iconFiles, changes.iconFiles, changes.deletedIconFileIds),
+  }
 }
 
 /** Only the portable deck fields may cross the sync boundary in either direction. */

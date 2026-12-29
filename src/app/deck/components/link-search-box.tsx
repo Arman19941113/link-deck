@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/input'
 import { focusFirstLinkCard } from '@/app/deck/components/link-card'
 import { getKeyboardShortcutAriaKeys, isModalOpen, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
-import { preloadPinyinSearchModule } from '@/domain/deck/pinyin-search-loader'
 import { cn } from '@/lib/utils'
 
 type LinkSearchBoxProps = {
@@ -32,7 +31,6 @@ export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: L
 
       event.preventDefault()
       focusAndSelectSearch()
-      preloadPinyinSearchModule()
     }
 
     function handleVisibilityChange(): void {

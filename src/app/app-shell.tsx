@@ -12,7 +12,6 @@ import { useHomeFocusRestore } from '@/app/hooks/use-home-focus-restore'
 import { useLanguagePreference } from '@/app/hooks/use-language-preference'
 import { useThemeColorPreference } from '@/app/hooks/use-theme-color-preference'
 import { isEditableShortcutTarget, isModalOpen, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
-import { preloadPinyinSearchModule } from '@/domain/deck/pinyin-search-loader'
 import type { SavedLink } from '@/domain/deck/types'
 import { SettingsDialog } from '@/app/settings/settings-dialog'
 import type { SettingsTab } from '@/app/settings/types'
@@ -39,6 +38,7 @@ export function AppShell() {
     saving,
     error,
     filteredSections,
+    preloadPinyinSearch,
     setDisplaySize,
     setQuery,
     setSortMode,
@@ -106,27 +106,6 @@ export function AppShell() {
       }
     }
   }, [undoLatestLinkDeletion])
-
-  useEffect(() => {
-    const idleWindow = window as Window & {
-      requestIdleCallback?: Window['requestIdleCallback']
-      cancelIdleCallback?: Window['cancelIdleCallback']
-    }
-
-    if (idleWindow.requestIdleCallback && idleWindow.cancelIdleCallback) {
-      const idleId = idleWindow.requestIdleCallback(preloadPinyinSearchModule, { timeout: 3000 })
-
-      return () => {
-        idleWindow.cancelIdleCallback?.(idleId)
-      }
-    }
-
-    const timeoutId = globalThis.setTimeout(preloadPinyinSearchModule, 1000)
-
-    return () => {
-      globalThis.clearTimeout(timeoutId)
-    }
-  }, [])
 
   useEffect(() => {
     if (error) toast.error(error, { id: 'deck-error' })
@@ -208,7 +187,7 @@ export function AppShell() {
         onOpenLinkInNewWindow={openLinkInNewWindow}
         onOpenSettings={openSettings}
         onSearchChange={setQuery}
-        onSearchFocus={preloadPinyinSearchModule}
+        onSearchFocus={preloadPinyinSearch}
       />
 
       <LinkEditor
