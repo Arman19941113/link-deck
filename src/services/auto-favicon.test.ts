@@ -4,6 +4,7 @@ import { loadAutoFavicon } from './auto-favicon'
 
 const page = 'https://a-vibe-tools.github.io/clash-rules-manager/'
 const rootIcon = 'https://a-vibe-tools.github.io/favicon.ico'
+const rootSvg = 'https://a-vibe-tools.github.io/favicon.svg'
 const hour = 60 * 60 * 1000
 const projectIcon = page + 'favicon.svg'
 
@@ -32,11 +33,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('uses the root favicon without fetching the page when available', async () => {
+it('prefers the root ICO without requesting the SVG or page', async () => {
   const result = loadAutoFavicon(page, signal)
   expect(images[0].src).toBe(rootIcon)
   finishImage('load', 0)
   expect(await result).toBe(rootIcon)
+  expect(images).toHaveLength(1)
+  expect(fetchPage).not.toHaveBeenCalled()
+})
+
+it('loads the root SVG after an ICO failure without fetching the page and reuses it', async () => {
+  const result = loadAutoFavicon(page, signal)
+  expect(images[0].src).toBe(rootIcon)
+  finishImage('error')
+  await vi.waitFor(() => expect(images[1]?.src).toBe(rootSvg))
+  finishImage('load')
+  expect(await result).toBe(rootSvg)
+
+  const cached = loadAutoFavicon(page, signal)
+  expect(images[2].src).toBe(rootSvg)
+  finishImage('load')
+  expect(await cached).toBe(rootSvg)
   expect(fetchPage).not.toHaveBeenCalled()
 })
 
@@ -45,34 +62,36 @@ it('loads the GitHub Pages project icon without sending saved query parameters o
     html('<link rel="icon" type="image/svg+xml" href="/clash-rules-manager/favicon.svg">'),
   )
   const result = loadAutoFavicon(page + '?token=secret#section', signal)
-  finishImage('error', 0)
-  await vi.waitFor(() => expect(images[1]?.src).toBe(projectIcon))
+  await failRootIcons()
+  await vi.waitFor(() => expect(images[2]?.src).toBe(projectIcon))
   expect(fetchPage).toHaveBeenCalledWith(
     page,
     expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer' }),
   )
-  finishImage('load', 1)
+  finishImage('load')
   expect(await result).toBe(projectIcon)
 })
 
 it('resolves relative icons against the redirected page and its base URL after a timeout', async () => {
   vi.useFakeTimers()
   const response = html(
-    `<base href="assets/"><link rel="icon" href="${rootIcon}"><link rel="shortcut icon" href="logo.png">`,
+    `<base href="assets/"><link rel="icon" href="${rootIcon}"><link rel="icon" href="${rootSvg}"><link rel="shortcut icon" href="logo.png">`,
   )
   Object.defineProperty(response, 'url', { value: 'https://example.org/docs/' })
   fetchPage.mockResolvedValueOnce(response)
   const result = loadAutoFavicon(page, signal)
   await vi.advanceTimersByTimeAsync(3000)
-  expect(images[1].src).toBe('https://example.org/docs/assets/logo.png')
-  finishImage('error', 1)
+  expect(images[1].src).toBe(rootSvg)
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(images[2].src).toBe('https://example.org/docs/assets/logo.png')
+  finishImage('error')
   expect(await result).toBeNull()
 })
 
 it('keeps the initial when cross-origin reads are blocked', async () => {
   fetchPage.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const result = loadAutoFavicon(page, signal)
-  finishImage('error', 0)
+  await failRootIcons()
   expect(await result).toBeNull()
 })
 
@@ -127,20 +146,20 @@ it('caches failures by path for 24 hours without suppressing other projects', as
   vi.useFakeTimers()
   fetchPage.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const miss = loadAutoFavicon(page, signal)
-  finishImage('error', 0)
+  await failRootIcons()
   expect(await miss).toBeNull()
   const start = Date.now()
 
   vi.setSystemTime(start + 24 * hour - 1)
   expect(await loadAutoFavicon(page, signal)).toBeNull()
-  expect(images).toHaveLength(1)
+  expect(images).toHaveLength(2)
   const other = loadAutoFavicon('https://a-vibe-tools.github.io/other/', signal)
-  finishImage('load', 1)
+  finishImage('load')
   expect(await other).toBe(rootIcon)
 
   vi.setSystemTime(start + 24 * hour)
   const retry = loadAutoFavicon(page, signal)
-  finishImage('load', 2)
+  finishImage('load')
   expect(await retry).toBe(rootIcon)
 })
 
@@ -150,7 +169,7 @@ it('keeps a usable stale icon for another 24 hours when page discovery fails', a
   vi.setSystemTime(Date.now() + 72 * hour)
   fetchPage.mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const refresh = loadAutoFavicon(page, signal)
-  finishImage('error')
+  await failRootIcons()
   await vi.advanceTimersByTimeAsync(0)
   expect(images.at(-1)?.src).toBe(projectIcon)
   finishImage('load')
@@ -182,10 +201,17 @@ async function expectStaleProjectIconOnRetry() {
 async function cacheProjectIcon(signal: AbortSignal) {
   fetchPage.mockResolvedValueOnce(html('<link rel="icon" href="favicon.svg">'))
   const result = loadAutoFavicon(page, signal)
-  finishImage('error', 0)
+  await failRootIcons()
   await vi.advanceTimersByTimeAsync(0)
-  finishImage('load', 1)
+  finishImage('load')
   expect(await result).toBe(projectIcon)
+}
+
+async function failRootIcons() {
+  expect(images.at(-1)?.src).toBe(rootIcon)
+  finishImage('error')
+  await vi.waitFor(() => expect(images.at(-1)?.src).toBe(rootSvg))
+  finishImage('error')
 }
 
 function html(head: string) {

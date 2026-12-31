@@ -21,7 +21,6 @@ export async function loadAutoFavicon(
   const pageUrl = page.origin + page.pathname
   const key = `link-deck.favicon.${siteUserId}:${pageUrl}`
   const cached = readCachedFavicon(key)
-  const rootIcon = `${page.origin}/favicon.ico`
   const fresh = cached && Date.now() < cached.refreshAt
   if (fresh) {
     if (!cached.url || (await canLoadImage(cached.url, signal))) return cached.url
@@ -31,19 +30,22 @@ export async function loadAutoFavicon(
 
   // Skip any URL that just failed its cache check.
   const failedIcon = fresh ? cached.url : null
-  if (rootIcon !== failedIcon && (await canLoadImage(rootIcon, signal))) {
-    return save(rootIcon, SUCCESS_TTL_MS)
+  const rootIcons = [`${page.origin}/favicon.ico`, `${page.origin}/favicon.svg`]
+  for (const icon of rootIcons) {
+    if (icon !== failedIcon && (await canLoadImage(icon, signal))) {
+      return save(icon, SUCCESS_TTL_MS)
+    }
+    if (signal.aborted) return null
   }
-  if (signal.aborted) return null
 
-  const declared = await findPageIcon(pageUrl, rootIcon, signal).catch(() => null)
+  const declared = await findPageIcon(pageUrl, rootIcons, signal).catch(() => null)
   if (declared && declared !== failedIcon && (await canLoadImage(declared, signal))) {
     return save(declared, SUCCESS_TTL_MS)
   }
 
   // A failed refresh need not evict a working icon, e.g. if the page now blocks CORS.
   const stale = !fresh && cached?.url
-  if (stale && stale !== rootIcon && stale !== declared && (await canLoadImage(stale, signal))) {
+  if (stale && !rootIcons.includes(stale) && stale !== declared && (await canLoadImage(stale, signal))) {
     return save(stale, FAILURE_TTL_MS)
   }
   return save(null, FAILURE_TTL_MS)
@@ -61,7 +63,7 @@ function readCachedFavicon(key: string): CachedFavicon | null {
   return entry.url === null || parseIconUrl(entry.url) ? entry : null
 }
 
-async function findPageIcon(page: string, rootIcon: string, signal: AbortSignal): Promise<string | null> {
+async function findPageIcon(page: string, rootIcons: string[], signal: AbortSignal): Promise<string | null> {
   const response = await fetch(page, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
@@ -79,7 +81,7 @@ async function findPageIcon(page: string, rootIcon: string, signal: AbortSignal)
   const baseUrl = base ? (URL.parse(base, pageUrl) ?? pageUrl) : pageUrl
   for (const link of head.querySelectorAll('link[rel~="icon" i][href]')) {
     const url = parseIconUrl(link.getAttribute('href')?.trim(), baseUrl)
-    if (url && url.href !== rootIcon) return url.href
+    if (url && !rootIcons.includes(url.href)) return url.href
   }
   return null
 }
