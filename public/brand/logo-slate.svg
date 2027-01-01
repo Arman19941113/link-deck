@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Link Deck Slate">
-  <rect x="9" y="9" width="46" height="46" rx="11" fill="#111827" />
-  <path
-    d="M24 25.5h13c4.1 0 7 2.7 7 6.5s-2.9 6.5-7 6.5H24v-13Z"
-    fill="#ffffff"
-  />
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .letter { fill: #f8fafc; }
+    }
+  </style>
+  <path class="letter" fill="#202630" d="M8 11Q8 8 11 8H19Q22 8 22 11V42H53Q56 42 56 45V53Q56 56 53 56H15Q8 56 8 49Z" />
+  <path fill="#a5b4c8" transform="rotate(12 42 21)" d="M31 11Q31 8 34 8H50Q53 8 53 11V36L42 29L31 36Z" />
 </svg>

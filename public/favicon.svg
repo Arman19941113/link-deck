@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Link Deck Paper">
-  <rect x="15.5" y="13.5" width="38" height="42" rx="6.5" fill="#111111" opacity=".14" />
-  <rect x="12.5" y="10.5" width="38" height="42" rx="6.5" fill="#ffffff" stroke="#111111" stroke-width="4" />
-  <path d="M23 24.5h18" stroke="#111111" stroke-width="4" stroke-linecap="round" />
-  <path d="M23 35.5h12" stroke="#111111" stroke-width="4" stroke-linecap="round" />
-  <circle cx="44.5" cy="44" r="8.5" fill="#ff5600" />
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .letter { fill: #f8f8f8; }
+    }
+  </style>
+  <path class="letter" fill="#171717" d="M8 11Q8 8 11 8H19Q22 8 22 11V42H53Q56 42 56 45V53Q56 56 53 56H15Q8 56 8 49Z" />
+  <path fill="#ff5600" transform="rotate(12 42 21)" d="M31 11Q31 8 34 8H50Q53 8 53 11V36L42 29L31 36Z" />
 </svg>
