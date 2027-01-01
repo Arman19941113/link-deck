@@ -18,9 +18,11 @@ it('keeps the latest manual order when a category is removed after a drag', () =
     now,
   )
   expect(removed.links?.map(({ id, order }) => [id, order])).toEqual([
-    ['notion', 4],
-    ['feishu', 5],
-    ['excalidraw', 6],
+    ['notion', 6],
+    ['feishu', 7],
+    ['figma', 8],
+    ['canva', 9],
+    ['excalidraw', 10],
   ])
   const result = applyDeckChanges(reordered, removed)
   expect(result.links.some(link => link.categoryId === 'tools')).toBe(false)
@@ -35,7 +37,7 @@ it('restores a deleted link to a free position when the original category disapp
     links: links.filter(l => l.categoryId !== 'tools'),
   }
   const restored = planDeckEdit(remaining, { kind: 'restoreLink', id: link.id, link }, '2026-04-05T06:07:08Z')
-  expect(restored.links).toEqual([{ ...link, categoryId: 'default', order: 4 }])
+  expect(restored.links).toEqual([{ ...link, categoryId: 'default', order: 6 }])
 })
 
 it('restores to the first category in manual order when the original and default categories are missing', () => {

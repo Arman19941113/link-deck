@@ -68,6 +68,8 @@ describe('useLinkEditorForm', () => {
 
   it.each([
     { url: 'https://github.com/', slug: 'simple-icons:github', title: 'GitHub', hex: '181717' },
+    { url: 'https://mail.google.com/', slug: 'simple-icons:gmail', title: 'Gmail', hex: 'EA4335' },
+    { url: 'https://gmail.com/', slug: 'simple-icons:gmail', title: 'Gmail', hex: 'EA4335' },
     { url: 'https://chatgpt.com', slug: 'logos:openai-icon', title: 'OpenAI', hex: '000000' },
     { url: 'https://www.doubao.com/', slug: 'custom:doubao', title: 'Doubao', hex: 'CAE4FF' },
   ])('matches a built-in icon when submitting $url without blurring', async ({ url, slug, title, hex }) => {

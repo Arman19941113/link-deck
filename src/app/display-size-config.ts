@@ -112,7 +112,7 @@ const DISPLAY_SIZE_CONFIG: Record<DisplaySize, DisplaySizeConfig> = {
       contentGapClassName: 'gap-2',
       textGapClassName: 'gap-0.5',
       iconBoxClassName: 'size-10 rounded-md text-xs',
-      iconImageClassName: 'size-5 rounded-sm',
+      iconImageClassName: 'size-6 rounded-sm',
       titleClassName: 'text-sm leading-tight font-medium',
       noteClassName: 'line-clamp-1 break-words text-xs leading-5 text-muted-foreground',
       addIconBoxClassName: 'size-10 rounded-md',

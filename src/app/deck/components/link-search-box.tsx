@@ -1,6 +1,6 @@
 // SavedLink search box that filters by saved link title, note, and URL.
 
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 
@@ -22,6 +22,7 @@ type LinkSearchBoxProps = {
 export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: LinkSearchBoxProps) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
+  const [initialFocus, setInitialFocus] = useState(true)
 
   useEffect(() => {
     function handleSearchShortcut(event: globalThis.KeyboardEvent): void {
@@ -56,6 +57,7 @@ export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: L
 
   /** Sends Tab from search directly into the link-card list. */
   function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    setInitialFocus(false)
     if (event.key !== 'Tab' || event.shiftKey) {
       return
     }
@@ -79,12 +81,17 @@ export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: L
           value={value}
           onChange={event => onChange(event.target.value)}
           onKeyDown={handleSearchKeyDown}
+          onPointerDown={() => setInitialFocus(false)}
+          onBlur={() => setInitialFocus(false)}
           onFocus={onFocus}
           autoFocus
           aria-keyshortcuts={`${getKeyboardShortcutAriaKeys('search')} ${getKeyboardShortcutAriaKeys('createLink')}`}
           placeholder={t('deck.search.placeholder')}
           className={cn(
             'bg-(--app-search-bg)! shadow-none',
+            initialFocus && !value
+              ? 'focus-visible:border-muted-foreground/50 focus-visible:ring-0'
+              : 'focus-visible:ring-2 focus-visible:ring-ring/30',
             displaySizeConfig.control.inputClassName,
             displaySizeConfig.control.searchInputClassName,
           )}

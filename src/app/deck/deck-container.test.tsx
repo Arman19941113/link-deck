@@ -1,7 +1,7 @@
 // Verifies the main deck page container behavior through rendered user interactions.
 
 import userEvent from '@testing-library/user-event'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import type { DragOverEvent } from '@dnd-kit/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
@@ -13,6 +13,7 @@ import type { DeckLinkHandlers, IconFileLoader } from '@/app/deck/deck-board-typ
 import type { SettingsTab } from '@/app/settings/types'
 import type { SortMode } from '@/domain/deck/sort-mode'
 import type { Category, SavedLink } from '@/domain/deck/types'
+import { createDefaultDeck } from '@/domain/deck/default-data'
 import { selectSearchMatchedSections } from '@/domain/deck/selectors'
 
 describe('DeckContainer', () => {
@@ -26,7 +27,7 @@ describe('DeckContainer', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Link Deck' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '打开设置' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加链接' })).toBeInTheDocument()
-    expect(screen.getByRole('searchbox', { name: '搜索链接' })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: '搜索链接' })).toHaveFocus()
 
     expect(screen.getByRole('heading', { level: 2, name: '默认' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: '工具' })).toBeInTheDocument()
@@ -35,6 +36,17 @@ describe('DeckContainer', () => {
     expect(screen.getByRole('link', { name: '打开 GitHub' })).toHaveAttribute('href', 'https://github.com/')
     expect(screen.getByRole('link', { name: '打开 Notion' })).toHaveAttribute('href', 'https://www.notion.so/')
     expect(screen.getByRole('button', { name: '保存链接到 稍后阅读' })).toBeInTheDocument()
+  })
+
+  it('shows five links with bundled icons in each default category', () => {
+    const { categories, links } = createDefaultDeck('zh')
+    renderDeck({ categories, links })
+
+    for (const category of categories) {
+      const section = within(screen.getByRole('region', { name: category.name }))
+      expect(section.getAllByRole('link')).toHaveLength(5)
+      expect(section.getAllByRole('img')).toHaveLength(5)
+    }
   })
 
   it('keeps link grid tracks stable when a category has fewer cards than a full row', () => {
