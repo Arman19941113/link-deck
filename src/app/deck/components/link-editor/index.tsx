@@ -1,6 +1,8 @@
 // Link add and edit editor that composes form layout with link editor state.
 
 import { useRef } from 'react'
+import { LinkCardIcon } from '../link-card/link-icon'
+import { getFallbackLinkName } from './constants'
 import { IconSourceFields } from './icon-source-fields'
 import { useLinkEditorForm } from './use-link-editor-form'
 import { useTranslation } from 'react-i18next'
@@ -136,7 +138,9 @@ function LinkEditorForm({
             placeholder="https://example.com"
             disabled={form.isSaving}
             aria-invalid={!form.url.trim() && Boolean(form.error)}
-            onChange={event => form.setUrl(event.target.value)}
+            onChange={event =>
+              form.setUrl(event.target.value, (event.nativeEvent as InputEvent).inputType === 'insertFromPaste')
+            }
             onBlur={form.handleUrlBlur}
           />
         </div>
@@ -215,13 +219,26 @@ function LinkEditorForm({
           displaySizeConfig={displaySizeConfig}
           fieldClassName={LINK_EDITOR_FIELD_CLASS_NAME}
           iconMode={form.iconMode}
+          preview={
+            form.previewIcon ? (
+              <LinkCardIcon
+                link={{
+                  url: form.previewUrl,
+                  name: form.name.trim() || getFallbackLinkName(form.previewUrl),
+                  icon: form.previewIcon,
+                }}
+                loadStoredIconFile={loadStoredIconFile}
+                wrapperClassName="size-19 rounded-md text-2xl"
+                imageClassName="size-9 rounded-sm"
+              />
+            ) : null
+          }
           builtinIcon={form.builtinIcon}
           iconUrl={form.iconUrl}
           error={form.error}
           isSaving={form.isSaving}
           currentFileLabel={form.currentFileLabel}
           currentFileMeta={form.currentFileMeta}
-          currentFilePreviewUrl={form.currentFilePreviewUrl}
           isIconFileInvalid={form.isIconFileInvalid}
           onBuiltinIconChange={form.handleBuiltinIconChange}
           onBuiltinIconConfirmAutoFocus={focusSaveAfterIconConfirm}

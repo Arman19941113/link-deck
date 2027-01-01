@@ -148,7 +148,7 @@ describe('useLinkEditorForm', () => {
     })
   })
 
-  it('keeps the previous automatic icon when the next URL has no match', () => {
+  it('keeps the previous automatic icon when a typed URL has no match on blur', () => {
     const { form } = renderLinkEditorForm()
 
     act(() => {
@@ -169,7 +169,7 @@ describe('useLinkEditorForm', () => {
     expect(form.current.builtinIcon).toEqual(matchedIcon)
   })
 
-  it('does not replace a manually selected built-in icon', () => {
+  it('does not replace a manually selected built-in icon on paste or blur', () => {
     const { form } = renderLinkEditorForm()
     const manualIcon = {
       type: 'builtin',
@@ -186,13 +186,25 @@ describe('useLinkEditorForm', () => {
     })
     act(() => {
       form.current.handleBuiltinIconChange(manualIcon)
-      form.current.setUrl('https://github.com')
+      form.current.setUrl('https://github.com', true)
     })
+    expect(form.current.builtinIcon).toEqual(manualIcon)
     act(() => {
       form.current.handleUrlBlur()
     })
 
     expect(form.current.builtinIcon).toEqual(manualIcon)
+  })
+
+  it('respects an explicit switch back to Auto when saving a matched URL', async () => {
+    const { form, upsertLink } = renderLinkEditorForm()
+    act(() => form.current.setUrl('https://github.com/'))
+    act(() => form.current.handleUrlBlur())
+    expect(form.current.iconMode).toBe('builtin')
+
+    act(() => form.current.handleIconModeChange('auto'))
+    await submit(form.current.handleSubmit)
+    expect(upsertLink).toHaveBeenCalledWith(expect.objectContaining({ icon: { type: 'auto' } }))
   })
 
   it('does not match built-in icons while editing a link', () => {

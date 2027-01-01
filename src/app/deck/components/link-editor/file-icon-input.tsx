@@ -1,9 +1,8 @@
 // Renders the local file chooser used by the link editor icon source fields.
 
 import type { ChangeEvent } from 'react'
-import { forwardRef, useImperativeHandle, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Upload } from 'lucide-react'
 
 import { ICON_FILE_ACCEPT } from './constants'
 import { Input } from '@/components/ui/input'
@@ -17,50 +16,24 @@ type FileIconInputProps = {
   disabled: boolean
   currentFileLabel: string
   currentFileMeta: string
-  currentFilePreviewUrl: string | null
   isInvalid: boolean
   onChange: (event: ChangeEvent<HTMLInputElement>) => void
 }
 
-export type FileIconInputHandle = {
-  openFilePicker: () => void
-}
-
-/** Displays the current file icon preview and forwards file input changes to form state. */
-export const FileIconInput = forwardRef<FileIconInputHandle, FileIconInputProps>(function FileIconInput(
-  {
-    displaySizeConfig,
-    className,
-    disabled,
-    currentFileLabel,
-    currentFileMeta,
-    currentFilePreviewUrl,
-    isInvalid,
-    onChange,
-  },
-  ref,
-) {
+export function FileIconInput({
+  displaySizeConfig,
+  className,
+  disabled,
+  currentFileLabel,
+  currentFileMeta,
+  isInvalid,
+  onChange,
+}: FileIconInputProps) {
   const { t } = useTranslation()
-  const inputRef = useRef<HTMLInputElement | null>(null)
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      openFilePicker() {
-        if (disabled) {
-          return
-        }
-
-        inputRef.current?.click()
-      },
-    }),
-    [disabled],
-  )
 
   return (
     <>
       <Input
-        ref={inputRef}
         id="link-editor-icon-file"
         className="peer sr-only size-px w-px"
         type="file"
@@ -81,24 +54,15 @@ export const FileIconInput = forwardRef<FileIconInputHandle, FileIconInputProps>
           className,
         )}
       >
-        <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-muted text-muted-foreground">
-          {currentFilePreviewUrl ? (
-            <img src={currentFilePreviewUrl} alt="" className="size-full object-cover" />
-          ) : (
-            <Upload className="size-4" aria-hidden="true" />
-          )}
-        </div>
-        {currentFileLabel ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-sm leading-tight font-medium">{currentFileLabel}</p>
-            {currentFileMeta ? (
-              <p className="shrink-0 text-xs leading-5 text-muted-foreground">{currentFileMeta}</p>
-            ) : null}
-          </div>
-        ) : (
-          <p className="min-w-0 flex-1 truncate text-sm leading-tight font-medium">{t('linkEditor.icon.chooseFile')}</p>
-        )}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-sm font-medium">{currentFileLabel || t('linkEditor.icon.chooseFile')}</span>
+          {currentFileMeta && <span className="shrink-0 text-xs text-muted-foreground">{currentFileMeta}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+          {currentFileLabel && t('linkEditor.icon.change')}
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </span>
       </Label>
     </>
   )
-})
+}

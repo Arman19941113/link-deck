@@ -13,7 +13,7 @@ export type SegmentedSettingsPickerOption<TValue extends string> = {
 
 type SegmentedSettingsPickerProps<TValue extends string> = {
   id: string
-  label: string
+  label?: string
   name: string
   options: ReadonlyArray<SegmentedSettingsPickerOption<TValue>>
   value: TValue
@@ -44,9 +44,11 @@ export function SegmentedSettingsPicker<TValue extends string>({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label id={id} className={labelClassName}>
-        {label}
-      </Label>
+      {label && (
+        <Label id={id} className={labelClassName}>
+          {label}
+        </Label>
+      )}
       <div
         className={cn(
           'relative grid h-11 overflow-hidden rounded-md border border-input bg-card p-0.5 shadow-xs',

@@ -1,9 +1,10 @@
 // Form field that shows the current built-in icon and opens the chooser dialog.
 
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { getBuiltinIconMetadata, type BuiltinIconValue } from './builtin-icon-registry'
+import { ChevronRight } from 'lucide-react'
+import type { BuiltinIconValue } from './builtin-icon-registry'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -17,7 +18,6 @@ import type { DisplaySizeConfig } from '@/app/display-size-config'
 import { cn } from '@/lib/utils'
 
 import { BuiltinIconPicker } from './builtin-icon-picker'
-import { BuiltinIconPreviewTile } from './builtin-icon-preview'
 
 type BuiltinIconFieldProps = {
   value: BuiltinIconValue | null
@@ -28,38 +28,23 @@ type BuiltinIconFieldProps = {
   onConfirmAutoFocus?: (event: Event) => void
 }
 
-export type BuiltinIconFieldHandle = {
-  openPicker: () => void
-}
-
-/** Shows the current built-in icon and opens the secondary chooser dialog. */
-export const BuiltinIconField = forwardRef<BuiltinIconFieldHandle, BuiltinIconFieldProps>(function BuiltinIconField(
-  { value, className, disabled = false, displaySizeConfig, onChange, onConfirmAutoFocus },
-  ref,
-) {
+export function BuiltinIconField({
+  value,
+  className,
+  disabled = false,
+  displaySizeConfig,
+  onChange,
+  onConfirmAutoFocus,
+}: BuiltinIconFieldProps) {
   const { t } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [draftIcon, setDraftIcon] = useState<BuiltinIconValue | null>(value)
   const confirmedRef = useRef(false)
-  const selectedIcon = useMemo(() => (value ? getBuiltinIconMetadata(value) : null), [value])
 
-  /** Opens the chooser with the current saved draft value. */
-  const openPicker = useCallback((): void => {
-    if (disabled) {
-      return
-    }
-
+  function openPicker(): void {
     setDraftIcon(value)
     setPickerOpen(true)
-  }, [disabled, value])
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      openPicker,
-    }),
-    [openPicker],
-  )
+  }
 
   /** Commits the icon selected inside the chooser dialog. */
   function handleUseIcon(icon = draftIcon): void {
@@ -94,17 +79,12 @@ export const BuiltinIconField = forwardRef<BuiltinIconFieldHandle, BuiltinIconFi
         aria-haspopup="dialog"
         onClick={openPicker}
       >
-        <span className="flex min-w-0 flex-1 items-center gap-3">
-          {selectedIcon ? (
-            <BuiltinIconPreviewTile icon={selectedIcon} className="size-6 rounded-sm" iconClassName="size-4" />
-          ) : (
-            <span className="app-icon-tile size-6 rounded-sm border" aria-hidden="true" />
-          )}
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">
-              {value?.title ?? t('linkEditor.icon.noIconSelected')}
-            </span>
-          </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+          {value?.title ?? t('linkEditor.icon.chooseIcon')}
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+          {value && t('linkEditor.icon.change')}
+          <ChevronRight className="size-4" aria-hidden="true" />
         </span>
       </button>
 
@@ -158,4 +138,4 @@ export const BuiltinIconField = forwardRef<BuiltinIconFieldHandle, BuiltinIconFi
       </Dialog>
     </>
   )
-})
+}

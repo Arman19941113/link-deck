@@ -9,7 +9,7 @@ import { getBuiltinIconMetadata, resolveBuiltinIconRenderModel } from '@/compone
 import { cn } from '@/lib/utils'
 
 type LinkIconProps = {
-  link: SavedLink
+  link: Pick<SavedLink, 'name' | 'url' | 'icon'>
   loadStoredIconFile: (id: string) => Promise<StoredIconFile | undefined>
   imageClassName?: string
   wrapperClassName?: string

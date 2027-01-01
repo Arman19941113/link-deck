@@ -87,14 +87,37 @@ test('deletes a link directly and restores its uploaded icon when undone', async
   await editor.getByLabel('Link URL').fill('https://example.com/undo')
   await editor.getByLabel('Title').fill('Undo example')
   await editor.getByLabel('Notes').fill('Restore this note')
-  await editor.getByRole('radio', { name: 'Local file' }).press('Space')
-  await editor.locator('input[type="file"]').setInputFiles({
+  let chooserCount = 0
+  page.on('filechooser', () => {
+    chooserCount++
+  })
+  const localFile = editor.getByRole('radio', { name: 'Local file' })
+  await localFile.press('Space')
+  await expect(editor.getByText('Choose a file')).toBeVisible()
+  expect(chooserCount).toBe(0)
+  const chooser = page.waitForEvent('filechooser')
+  await editor.getByText('Choose a file').click()
+  await (
+    await chooser
+  ).setFiles({
     name: 'solid.svg',
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
     ),
   })
+  await expect(editor.getByText('solid.svg')).toBeVisible()
+  await localFile.press('ArrowLeft')
+  const imageUrl = editor.getByRole('radio', { name: 'Image URL' })
+  const iconUrl = editor.getByLabel('Icon URL')
+  await expect(iconUrl).toBeFocused()
+  await iconUrl.press('Shift+Tab')
+  await expect(imageUrl).toBeFocused()
+  await imageUrl.press('ArrowRight')
+  await expect(localFile).toBeFocused()
+  await expect(editor.getByText('solid.svg')).toBeVisible()
+  await expect(editor.locator('img[src^="blob:"]')).toBeVisible()
+  expect(chooserCount).toBe(1)
   await editor.getByRole('button', { name: 'Save link' }).click()
 
   const link = page.getByRole('link', { name: 'Open Undo example' })
@@ -156,6 +179,33 @@ test('undoes link deletions in reverse order and focuses the restored cards', as
 
   await page.keyboard.press('Meta+z')
   await expect(github).toBeFocused()
+})
+
+test('focuses the image URL on source changes and only opens the icon picker on request', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Add link' }).click()
+  const editor = page.getByRole('dialog', { name: 'Add link' })
+  const builtin = editor.getByRole('radio', { name: 'Built-in icon' })
+  const imageUrl = editor.getByRole('radio', { name: 'Image URL' })
+  const picker = page.getByRole('dialog', { name: 'Choose built-in icon' })
+  await editor.getByText('Built-in icon', { exact: true }).click()
+  await expect(builtin).toBeFocused()
+  await expect(picker).toBeHidden()
+  await editor.getByText('Image URL', { exact: true }).click()
+  const input = editor.getByLabel('Icon URL')
+  await expect(input).toBeFocused()
+  await input.fill('https://example.com/icon.png')
+  await imageUrl.press('ArrowLeft')
+  await expect(builtin).toBeFocused()
+  await editor.getByRole('button', { name: 'Choose an icon' }).click()
+  await picker.getByLabel('Search built-in icons').fill('GitHub')
+  await picker.getByRole('button', { name: 'Use icon' }).click()
+  await expect(picker).toBeHidden()
+  await builtin.press('ArrowRight')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('https://example.com/icon.png')
+  await imageUrl.press('ArrowLeft')
+  await expect(editor.getByRole('button', { name: 'GitHub Change' })).toBeVisible()
 })
 
 test('keeps keyboard focus through automatic icon matching, manual selection and save', async ({ page }) => {

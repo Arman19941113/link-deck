@@ -7,11 +7,12 @@ import { toast } from 'sonner'
 
 import { formatFileSize, getFallbackLinkName, getInitialIconMode, type IconMode } from './constants'
 import { getDeckActionErrorMessage } from '@/app/deck/hooks/deck-action-utils'
-import { DEFAULT_BUILTIN_ICON, findBuiltinIconByNameKeywords } from '@/components/builtin-icon/builtin-icon-registry'
+import { findBuiltinIconByNameKeywords } from '@/components/builtin-icon/builtin-icon-registry'
 import { DEFAULT_CATEGORY_ID, sortCategoriesByOrder } from '@/domain/deck/categories'
 import type { UpsertLinkInput } from '@/app/deck/hooks/deck-edit-actions'
 import type { SavedLinkIcon } from '@/domain/deck/icon-types'
 import { ACCEPTED_ICON_MIME_TYPES, MAX_ICON_FILE_SIZE } from '@/domain/deck/link-icons'
+import { isWebUrl } from '@/domain/deck/cloud-deck'
 import { getLinkDomainKeywords } from '@/domain/deck/link-domain-keywords'
 import type { Category, SavedLink, StoredIconFile } from '@/domain/deck/types'
 import { prepareLinkIcon } from '@/services/cloud/icons'
@@ -49,7 +50,10 @@ export function useLinkEditorForm({
   const fallbackCategoryId =
     sortedCategories.find(category => category.id === DEFAULT_CATEGORY_ID)?.id ?? sortedCategories[0]?.id ?? ''
   const [name, setName] = useState(link?.name ?? '')
-  const [url, setUrl] = useState(link?.url ?? '')
+  const [url, setUrlInput] = useState(link?.url ?? '')
+  const [readyUrl, setReadyUrl] = useState(url)
+  const candidateUrl = readyUrl === url ? url.trim() : ''
+  const previewUrl = /^https?:\/\//i.test(candidateUrl) && isWebUrl(candidateUrl) ? url : ''
   const preferredCategoryId = defaultCategoryId ?? fallbackCategoryId
   const [categoryId, setCategoryId] = useState(link?.categoryId ?? preferredCategoryId)
   const [note, setNote] = useState(link?.note ?? '')
@@ -59,7 +63,7 @@ export function useLinkEditorForm({
   )
   const [iconUrl, setIconUrl] = useState(link?.icon.type === 'url' ? link.icon.url : '')
   const [iconFile, setIconFile] = useState<File | null>(null)
-  const isBuiltinIconAutoMatchedRef = useRef(false)
+  const hasManualIconChoiceRef = useRef(false)
   const pendingFileIconPreviewUrlRef = useRef<string | null>(null)
   const [pendingFileIconPreviewUrl, setPendingFileIconPreviewUrl] = useState<string | null>(null)
   const [existingFileIconPreview, setExistingFileIconPreview] = useState<SavedIconPreview | null>(null)
@@ -86,6 +90,20 @@ export function useLinkEditorForm({
       ? formatFileSize(activeExistingFileIconPreview.size)
       : ''
   const currentFilePreviewUrl = pendingFileIconPreviewUrl ?? activeExistingFileIconPreview?.url ?? null
+
+  function getPreviewIcon(): SavedLinkIcon | null {
+    if (iconMode === 'auto') return previewUrl ? { type: 'auto' } : null
+    if (iconMode === 'builtin') return builtinIcon
+    if (iconMode === 'file') return currentFilePreviewUrl ? { type: 'url', url: currentFilePreviewUrl } : null
+    const image = iconUrl.trim()
+    return image && (isWebUrl(image) || /^data:image\//i.test(image)) ? { type: 'url', url: image } : null
+  }
+
+  useEffect(() => {
+    if (readyUrl === url) return
+    const timer = window.setTimeout(() => setReadyUrl(url), 400)
+    return () => window.clearTimeout(timer)
+  }, [url, readyUrl])
 
   useEffect(() => {
     return () => {
@@ -145,42 +163,23 @@ export function useLinkEditorForm({
     toast.error(message, { id: 'link-editor-error' })
   }
 
-  /** Updates the icon mode and clears stale state for sources that are no longer active. */
   function handleIconModeChange(nextIconMode: IconMode): void {
-    isBuiltinIconAutoMatchedRef.current = false
+    hasManualIconChoiceRef.current = true
     setIconMode(nextIconMode)
-
-    if (nextIconMode === 'builtin' && !builtinIcon) {
-      setBuiltinIcon(DEFAULT_BUILTIN_ICON)
-    }
-
-    if (nextIconMode !== 'file') {
-      clearSelectedIconFile()
-    }
-
     setError(null)
   }
 
-  /** Finds a built-in icon suggestion for an added link that still uses automatic icon selection. */
-  function findAutomaticBuiltinIcon(): BuiltinIconValue | null {
-    if (link || (iconMode !== 'auto' && !isBuiltinIconAutoMatchedRef.current)) {
+  /** A paste must resolve the new URL before the favicon preview mounts. */
+  function applyAutomaticBuiltinIcon(pastedUrl?: string): BuiltinIconValue | null {
+    if (link || hasManualIconChoiceRef.current) {
       return null
     }
 
-    return findBuiltinIconByNameKeywords(getLinkDomainKeywords(url))
-  }
-
-  /** Applies a built-in icon suggestion and returns it for immediate submit usage. */
-  function applyAutomaticBuiltinIcon(): BuiltinIconValue | null {
-    const matchedIcon = findAutomaticBuiltinIcon()
-
-    if (!matchedIcon) {
-      return null
+    const matchedIcon = findBuiltinIconByNameKeywords(getLinkDomainKeywords(pastedUrl ?? url))
+    if (matchedIcon || pastedUrl !== undefined) {
+      setBuiltinIcon(matchedIcon)
+      setIconMode(matchedIcon ? 'builtin' : 'auto')
     }
-
-    isBuiltinIconAutoMatchedRef.current = true
-    setBuiltinIcon(matchedIcon)
-    setIconMode('builtin')
     return matchedIcon
   }
 
@@ -193,7 +192,7 @@ export function useLinkEditorForm({
 
   /** Stores a manually selected built-in icon and prevents later URL changes from replacing it. */
   function handleBuiltinIconChange(icon: BuiltinIconValue): void {
-    isBuiltinIconAutoMatchedRef.current = false
+    hasManualIconChoiceRef.current = true
     setBuiltinIcon(icon)
     setError(null)
   }
@@ -317,13 +316,19 @@ export function useLinkEditorForm({
     isSaving,
     name,
     note,
+    previewUrl,
+    previewIcon: getPreviewIcon(),
     selectedCategoryId,
     setCategoryId,
     setError,
     setIconUrl,
     setName,
     setNote,
-    setUrl,
+    setUrl(value: string, pasted = false) {
+      setUrlInput(value)
+      if (pasted) applyAutomaticBuiltinIcon(value)
+      setReadyUrl(pasted ? value : '')
+    },
     shouldShowCategorySelect,
     sortedCategories,
     url,
