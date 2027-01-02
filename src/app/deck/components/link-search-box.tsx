@@ -7,7 +7,12 @@ import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { focusFirstLinkCard } from '@/app/deck/components/link-card'
-import { getKeyboardShortcutAriaKeys, isModalOpen, matchesKeyboardShortcut } from '@/app/keyboard-shortcuts'
+import {
+  getKeyboardShortcutAriaKeys,
+  isEditableShortcutTarget,
+  isModalOpen,
+  matchesKeyboardShortcut,
+} from '@/app/keyboard-shortcuts'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +40,8 @@ export function LinkSearchBox({ value, onChange, onFocus, displaySizeConfig }: L
     }
 
     function handleVisibilityChange(): void {
+      const active = document.activeElement
+      if (active !== inputRef.current && isEditableShortcutTarget(active)) return
       if (document.visibilityState === 'visible' && !isModalOpen()) {
         focusAndSelectSearch()
       }

@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 
 import { DeckBoardView } from './deck-board-view'
-import type { DeckLinkHandlers, IconFileLoader } from './deck-board-types'
+import type { DeckCategoryHandlers, DeckLinkHandlers, IconFileLoader } from './deck-board-types'
 import { useLinkDragPreview } from './hooks/use-link-drag-preview'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
 import type { SettingsTab } from '@/app/settings/types'
@@ -29,7 +29,8 @@ type DeckContainerProps = {
   onOpenSettings: (tab?: SettingsTab) => void
   onSearchChange: (query: string) => void
   onSearchFocus: () => void
-} & DeckLinkHandlers
+} & DeckLinkHandlers &
+  DeckCategoryHandlers
 
 /** Coordinates deck-only interaction state and passes render-ready props to DeckBoardView. */
 export function DeckContainer({
@@ -49,6 +50,8 @@ export function DeckContainer({
   onHomeFocusCapture,
   onEditLink,
   onMoveLinkToCategory,
+  onRenameCategory,
+  onReorderCategories,
   onOpenLinkInNewWindow,
   onOpenSettings,
   onSearchChange,
@@ -92,6 +95,8 @@ export function DeckContainer({
       onLinkDragStart={handleLinkDragStart}
       onLinkDragOver={handleLinkDragOver}
       onLinkDragEnd={handleLinkDragEnd}
+      onRenameCategory={onRenameCategory}
+      onReorderCategories={onReorderCategories}
       onOpenLinkInNewWindow={onOpenLinkInNewWindow}
       onOpenSettings={onOpenSettings}
       onSearchChange={onSearchChange}

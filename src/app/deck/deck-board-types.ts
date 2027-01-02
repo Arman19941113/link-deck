@@ -10,3 +10,8 @@ export type DeckLinkHandlers = {
   onDeleteLink: (link: SavedLink) => void
   onHomeFocusCapture?: () => void
 }
+
+export type DeckCategoryHandlers = {
+  onRenameCategory: (id: string, name: string) => Promise<void>
+  onReorderCategories: (id: string, overId: string) => Promise<void>
+}

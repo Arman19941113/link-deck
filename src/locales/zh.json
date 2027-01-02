@@ -33,6 +33,10 @@
       "noLinksTitle": "还没有链接",
       "noLinksDescription": "使用“添加链接”保存第一个链接。"
     },
+    "category": {
+      "dragAndRename": "拖动排序，双击重命名",
+      "rename": "双击重命名"
+    },
     "linkCard": {
       "open": "打开 {{name}}",
       "edit": "编辑",

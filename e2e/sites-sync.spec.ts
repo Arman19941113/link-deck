@@ -76,6 +76,26 @@ test('writes immediately, merges just the changed records and keeps Sites out of
   expect(calls).toEqual(['GET /api/deck'])
 })
 
+test('saves a home category rename and a downward move exactly once each', async ({ page, site }) => {
+  await openDefaultDeck(page, site)
+  const edits: string[] = []
+  page.on('request', req => {
+    const path = new URL(req.url()).pathname
+    if (path.startsWith('/api/') && req.method() !== 'GET') edits.push(path)
+  })
+  await page.getByRole('heading', { name: 'Default' }).dblclick()
+  await page.getByRole('textbox', { name: 'Category name' }).fill('Daily')
+  await page.getByRole('searchbox').click()
+  const saved = page.waitForResponse(r => r.url().endsWith('/categories/default/move'))
+  await page
+    .getByRole('heading', { name: 'Daily' })
+    .dragTo(page.getByRole('heading', { name: 'Social' }), { steps: 20 })
+  expect(await (await saved).json()).toMatchObject({ revision: 2 })
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 2 }).nth(2)).toHaveText('Daily')
+  expect(edits).toEqual(['/api/categories/default', '/api/categories/default/move'])
+})
+
 test('saves a cross-category drag once on drop and restores the new order on reload', async ({
   page,
   site,

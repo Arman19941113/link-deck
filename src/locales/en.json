@@ -33,6 +33,10 @@
       "noLinksTitle": "No links yet",
       "noLinksDescription": "Use Add link to save your first link."
     },
+    "category": {
+      "dragAndRename": "Drag to reorder, double-click to rename",
+      "rename": "Double-click to rename"
+    },
     "linkCard": {
       "open": "Open {{name}}",
       "edit": "Edit",

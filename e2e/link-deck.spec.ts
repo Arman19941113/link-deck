@@ -1,5 +1,100 @@
 import { expect, test } from '@playwright/test'
 
+test('renames and reorders whole categories on the home page', async ({ page }) => {
+  await page.goto('/')
+  const headings = page.getByRole('heading', { level: 2 })
+  const tools = page.getByRole('heading', { name: 'Tools' })
+  const input = page.getByRole('textbox', { name: 'Category name' })
+  await tools.click()
+  await expect(input).toHaveCount(0)
+  await tools.dblclick()
+  await input.fill('Workspace')
+  await input.press('Enter')
+  const title = page.getByRole('heading', { name: 'Workspace' })
+  await title.hover()
+  await expect(title).toHaveCSS('cursor', 'grab')
+  await expect(page.getByRole('tooltip')).toHaveText('Drag to reorder, double-click to rename')
+  await title.dragTo(page.getByRole('heading', { name: 'Default' }), { steps: 16 })
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await expect(headings.first()).toHaveText('Workspace')
+  await page.reload()
+  await expect(headings.first()).toHaveText('Workspace')
+  const workspace = page.getByRole('region', { name: 'Workspace' })
+  await expect(workspace.getByRole('link', { name: 'Open Notion' })).toBeVisible()
+  await expect(workspace.getByRole('link', { name: 'Open GitHub' })).toHaveCount(0)
+})
+
+test('keeps dragged categories and links within all four edges of the section list', async ({ page }) => {
+  await page.goto('/')
+  const section = page.getByRole('region', { name: 'Default' })
+  const list = page.getByRole('region', { name: 'Tools' }).locator('..')
+  const { width, height } = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+  const dragging = page.locator('[data-dnd-dragging]')
+
+  async function expectAtEdge(edge: 'left' | 'right' | 'top' | 'bottom') {
+    await expect
+      .poll(async () => {
+        const limit = await list.evaluate((element, side) => element.getBoundingClientRect()[side], edge)
+        const position = await dragging.evaluate((element, side) => element.getBoundingClientRect()[side], edge)
+        return position - limit
+      })
+      .toBeCloseTo(0, 0)
+  }
+
+  for (const handle of [section.getByRole('heading'), section.getByRole('link', { name: 'Open Gemini' })]) {
+    await handle.hover()
+    await page.mouse.down()
+    await page.mouse.move(1, 1, { steps: 8 })
+    await expectAtEdge('left')
+    await expectAtEdge('top')
+    await page.mouse.move(width - 1, height - 1, { steps: 12 })
+    await expectAtEdge('right')
+    await expectAtEdge('bottom')
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect(page.locator('[data-dnd-dragging], [data-dnd-placeholder]')).toHaveCount(0)
+  }
+})
+
+test('scrolls to the end of the list while dragging a category', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await page.goto('/')
+  await page.getByRole('heading', { name: 'Default' }).hover()
+  await page.mouse.down()
+  await page.mouse.move(150, 499, { steps: 16 })
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await expect
+    .poll(() => page.locator('[data-dnd-dragging]').evaluate(element => element.getBoundingClientRect().bottom))
+    .toBeLessThan(500)
+  await page.mouse.up()
+  await expect(page.getByRole('heading', { level: 2 }).last()).toHaveText('Default')
+})
+
+test('keeps a reordered empty category under the pointer when a link grid loses a row', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 840 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Categories', { exact: true }).click()
+  const name = dialog.getByRole('textbox', { name: 'New category name' })
+  await name.fill('Empty')
+  await name.press('Enter')
+  await expect(dialog.getByText('Empty', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page
+    .getByRole('heading', { name: 'Empty' })
+    .dragTo(page.getByRole('heading', { name: 'Discovery' }), { steps: 20 })
+  await expect(page.getByRole('heading', { level: 2 }).last()).toHaveText('Discovery')
+  await expect(page.locator('[data-dnd-dragging], [data-dnd-placeholder]')).toHaveCount(0)
+  const empty = page.getByRole('region', { name: 'Empty' })
+  const medium = page.getByRole('link', { name: 'Open Medium' })
+  await medium.dragTo(empty.getByRole('button', { name: 'Save a link in Empty' }), { steps: 20 })
+  await expect(empty.getByRole('link', { name: 'Open Medium' })).toBeVisible()
+})
+
 test('edits, clears and restores a backup offline without calling Sites', async ({ page, context }) => {
   const apiCalls: string[] = []
   page.on('request', request => {

@@ -38,6 +38,55 @@ describe('DeckContainer', () => {
     expect(screen.getByRole('button', { name: '保存链接到 稍后阅读' })).toBeInTheDocument()
   })
 
+  it('selects the category name and saves once on Enter after IME composition', async () => {
+    const user = userEvent.setup()
+    const { actions } = renderDeck()
+
+    await user.dblClick(screen.getByRole('heading', { name: '工具' }))
+    const input = screen.getByRole('textbox', { name: '分类名称' })
+    expect(input).toHaveSelection('工具')
+    await user.keyboard('  开发工具  ')
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent(document, new Event('visibilitychange'))
+    expect(input).toHaveFocus()
+    expect(actions.onRenameCategory).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(actions.onRenameCategory).toHaveBeenCalledExactlyOnceWith('tools', '开发工具')
+    expect(input).not.toBeInTheDocument()
+  })
+
+  it('saves on blur and skips empty, canceled and unchanged names', async () => {
+    const user = userEvent.setup()
+    const { actions } = renderDeck()
+    const title = () => screen.getByRole('heading', { name: '稍后阅读' })
+    await user.dblClick(title())
+    await user.keyboard('   {Enter}')
+    expect(screen.getByRole('textbox')).toHaveFocus()
+    await user.keyboard('阅读{Escape}')
+    await user.dblClick(title())
+    await user.keyboard('{Enter}')
+    expect(actions.onRenameCategory).not.toHaveBeenCalled()
+    await user.dblClick(title())
+    await user.keyboard('收藏')
+    await user.click(screen.getByRole('searchbox'))
+    expect(actions.onRenameCategory).toHaveBeenCalledExactlyOnceWith('reading', '收藏')
+  })
+
+  it('disables category edits during search and restores them in both link sort modes', async () => {
+    const user = userEvent.setup()
+    const { rerenderDeck } = renderDeck({ query: 'https' })
+    const title = () => screen.getByRole('heading', { name: '默认' })
+    await user.dblClick(title())
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+
+    for (const sortMode of ['manual', 'name'] as const) {
+      rerenderDeck({ query: '', sortMode })
+      await user.dblClick(title())
+      expect(screen.getByRole('textbox')).toHaveFocus()
+      await user.keyboard('{Escape}')
+    }
+  })
+
   it('shows five links with bundled icons in each default category', () => {
     const { categories, links } = createDefaultDeck('zh')
     renderDeck({ categories, links })
@@ -289,6 +338,8 @@ type DeckActionSpies = DeckLinkHandlers & {
   onMoveLinkToCategory: ReturnType<
     typeof vi.fn<(activeLinkId: string, categoryId: string, index: number) => Promise<void>>
   >
+  onRenameCategory: ReturnType<typeof vi.fn<(id: string, name: string) => Promise<void>>>
+  onReorderCategories: ReturnType<typeof vi.fn<(id: string, overId: string) => Promise<void>>>
   onOpenSettings: ReturnType<typeof vi.fn<(tab?: SettingsTab) => void>>
   onSearchChange: ReturnType<typeof vi.fn<(query: string) => void>>
   onSearchFocus: ReturnType<typeof vi.fn<() => void>>
@@ -320,6 +371,8 @@ function renderDeck(options: RenderDeckOptions = {}) {
       onDeleteLink={actions.onDeleteLink}
       onEditLink={actions.onEditLink}
       onMoveLinkToCategory={actions.onMoveLinkToCategory}
+      onRenameCategory={actions.onRenameCategory}
+      onReorderCategories={actions.onReorderCategories}
       onOpenLinkInNewWindow={actions.onOpenLinkInNewWindow}
       onOpenSettings={actions.onOpenSettings}
       onSearchChange={actions.onSearchChange}
@@ -350,6 +403,8 @@ function renderDeck(options: RenderDeckOptions = {}) {
         onDeleteLink={actions.onDeleteLink}
         onEditLink={actions.onEditLink}
         onMoveLinkToCategory={actions.onMoveLinkToCategory}
+        onRenameCategory={actions.onRenameCategory}
+        onReorderCategories={actions.onReorderCategories}
         onOpenLinkInNewWindow={actions.onOpenLinkInNewWindow}
         onOpenSettings={actions.onOpenSettings}
         onSearchChange={actions.onSearchChange}
@@ -369,6 +424,8 @@ function createActions(): DeckActionSpies {
     onEditLink: vi.fn(),
     onMoveLinkToCategory: vi.fn().mockResolvedValue(undefined),
     onOpenLinkInNewWindow: vi.fn(),
+    onRenameCategory: vi.fn().mockResolvedValue(undefined),
+    onReorderCategories: vi.fn().mockResolvedValue(undefined),
     onOpenSettings: vi.fn(),
     onSearchChange: vi.fn(),
     onSearchFocus: vi.fn(),

@@ -184,6 +184,8 @@ export function AppShell() {
         onHomeFocusCapture={rememberInteractionHomeFocus}
         onEditLink={handleEditLink}
         onMoveLinkToCategory={moveLinkToCategory}
+        onRenameCategory={renameCategory}
+        onReorderCategories={reorderCategoryList}
         onOpenLinkInNewWindow={openLinkInNewWindow}
         onOpenSettings={openSettings}
         onSearchChange={setQuery}

@@ -1,15 +1,18 @@
 // Main deck board UI module that composes toolbar, search, and link sections.
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
+import { RestrictToElement } from '@dnd-kit/dom/modifiers'
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
+import { isSortable } from '@dnd-kit/react/sortable'
+import { toast } from 'sonner'
 
+import { getDeckActionErrorMessage } from './hooks/deck-action-utils'
 import { DeckToolbar } from './components/deck-toolbar'
 import { CategorySection } from './components/category-section'
 import { DeckEmptyState } from './components/deck-empty-state'
 import { LinkSearchBox } from './components/link-search-box'
-import type { DeckLinkHandlers, IconFileLoader } from './deck-board-types'
-import { RestrictToElementXAxis } from './link-drag-modifiers'
+import type { DeckCategoryHandlers, DeckLinkHandlers, IconFileLoader } from './deck-board-types'
 import type { DisplaySizeConfig } from '@/app/display-size-config'
 import type { SettingsTab } from '@/app/settings/types'
 import type { VisibleCategorySection } from '@/domain/deck/types'
@@ -35,16 +38,14 @@ type DeckBoardViewProps = {
   onOpenSettings: (tab?: SettingsTab) => void
   onSearchChange: (query: string) => void
   onSearchFocus: () => void
-} & DeckLinkHandlers
+} & DeckLinkHandlers &
+  DeckCategoryHandlers
 
-const linkDragSensors = [
+const deckDragSensors = [
   PointerSensor.configure({
     activationConstraints: [new PointerActivationConstraints.Distance({ value: 6 })],
     activatorElements(source) {
-      return [source.element, source.handle]
-    },
-    preventActivation(_event, source) {
-      return source.type !== 'link'
+      return source.type === 'category' ? [source.handle] : [source.element, source.handle]
     },
   }),
 ]
@@ -68,21 +69,50 @@ export function DeckBoardView({
   onLinkDragEnd,
   onLinkDragOver,
   onLinkDragStart,
+  onRenameCategory,
+  onReorderCategories,
   onOpenLinkInNewWindow,
   onOpenSettings,
   onSearchChange,
   onSearchFocus,
 }: DeckBoardViewProps) {
-  const deckContentRef = useRef<HTMLDivElement>(null)
+  const sectionListRef = useRef<HTMLDivElement>(null)
+  const [linkDragHeight, setLinkDragHeight] = useState<number>()
+  const isCategoryDragEnabled = !hasQuery && sections.length > 1
+
+  function handleDragStart(event: DragStartEvent) {
+    if (event.operation.source?.type !== 'link') return
+    // Losing a grid row near the page bottom would scroll the drop target away from the pointer.
+    setLinkDragHeight(sectionListRef.current?.offsetHeight)
+    onLinkDragStart(event)
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { source } = event.operation
+    if (source?.type !== 'category') {
+      setLinkDragHeight(undefined)
+      onLinkDragEnd(event)
+      return
+    }
+    if (event.canceled || !isCategoryDragEnabled || !isSortable(source)) return
+
+    // Optimistic sorting can set the drop target back to the source after moving it.
+    const overId = sections[source.index]?.category.id
+    if (!overId || overId === source.id) return
+    void onReorderCategories(String(source.id), overId).catch(error => toast.error(getDeckActionErrorMessage(error)))
+  }
+
   const sectionList = (
-    <div className={displaySizeConfig.page.stackClassName}>
+    <div ref={sectionListRef} style={{ minHeight: linkDragHeight }} className={displaySizeConfig.page.stackClassName}>
       {sections.map((section, categoryIndex) => (
         <CategorySection
           key={section.category.id}
           section={section}
           displaySizeConfig={displaySizeConfig}
           categoryIndex={categoryIndex}
-          isDragEnabled={isLinkDragEnabled}
+          isLinkDragEnabled={isLinkDragEnabled}
+          isCategoryDragEnabled={isCategoryDragEnabled}
+          onRenameCategory={hasQuery ? undefined : onRenameCategory}
           showAddLinkCard={!hasQuery && section.links.length === 0}
           onOpenLinkInNewWindow={onOpenLinkInNewWindow}
           onHomeFocusCapture={onHomeFocusCapture}
@@ -117,23 +147,18 @@ export function DeckBoardView({
       </div>
 
       <div className="overflow-x-clip">
-        <div
-          ref={deckContentRef}
-          className={cn(displaySizeConfig.page.className, displaySizeConfig.page.stackClassName, 'min-h-0')}
-        >
+        <div className={cn(displaySizeConfig.page.className, displaySizeConfig.page.stackClassName, 'min-h-0')}>
           {sections.length > 0 ? (
-            isLinkDragEnabled ? (
+            isLinkDragEnabled || isCategoryDragEnabled ? (
               <DragDropProvider
-                sensors={linkDragSensors}
+                sensors={deckDragSensors}
                 modifiers={defaults => [
                   ...defaults,
-                  RestrictToElementXAxis.configure({
-                    element: () => deckContentRef.current,
-                  }),
+                  RestrictToElement.configure({ element: () => sectionListRef.current }),
                 ]}
-                onDragStart={onLinkDragStart}
+                onDragStart={handleDragStart}
                 onDragOver={onLinkDragOver}
-                onDragEnd={onLinkDragEnd}
+                onDragEnd={handleDragEnd}
               >
                 {sectionList}
               </DragDropProvider>
