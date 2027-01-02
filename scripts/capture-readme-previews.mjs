@@ -12,7 +12,7 @@ const { values } = parseArgs({
     url: { type: 'string' },
     port: { type: 'string', default: '4173' },
     width: { type: 'string', default: '1200' },
-    height: { type: 'string', default: '800' },
+    height: { type: 'string', default: '675' },
     dpr: { type: 'string', default: '2' },
     'output-dir': { type: 'string', default: 'public/preview' },
   },
@@ -55,13 +55,8 @@ async function capturePreview(browser, url, language, labels) {
   try {
     await page.goto(url)
     await expect(page.getByRole('heading', { name: labels.app.name, exact: true })).toBeVisible()
-    await page.getByRole('button', { name: labels.deck.toolbar.openSettings, exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: labels.settings.title })
-    const normal = dialog.getByRole('radio', { name: labels.settings.general.displaySizes.normal, exact: true })
-    await normal.press('Space')
-    await expect(normal).toBeChecked()
-    await dialog.getByRole('button', { name: labels.common.close, exact: true }).click()
-    await expect(dialog).toBeHidden()
+    // Keep the initial Compact layout and search focus while the default deck loads.
+    await expect(page.locator('[data-link-card-id]').last()).toBeVisible()
     await page.mouse.move(0, 0)
     await page.evaluate(async () => {
       await document.fonts.ready
